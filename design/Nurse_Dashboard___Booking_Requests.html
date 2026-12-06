@@ -1,0 +1,394 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nurse Dashboard — CareNest</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="26d01f65e6d14f9b===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#0F766E',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#0D655E',
+        'primary-container': '#DDF5EE',
+        'on-primary-container': '#0F4C46',
+        'secondary': '#DDF5EE',
+        'on-secondary': '#172B4D',
+        'secondary-container': '#E8F3F0',
+        'on-secondary-container': '#1E3A36',
+        'accent': '#E8F1FF',
+        'on-accent': '#172B4D',
+        'background': '#F8FAFC',
+        'on-background': '#172B4D',
+        'surface': '#FFFFFF',
+        'surface-subtle': '#F8FAFC',
+        'surface-muted': '#F1F5F9',
+        'on-surface': '#172B4D',
+        'on-surface-variant': '#475569',
+        'outline': '#CBD5E1',
+        'outline-variant': '#E2E8F0',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#C2410C',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFEDD5',
+        'on-warning-container': '#7C2D12',
+        'error': '#B91C1C',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#7F1D1D',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '64px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '56px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-background text-on-background font-body antialiased min-h-screen flex">
+
+  <!-- Persistent Nurse Sidebar -->
+  <aside class="hidden lg:flex flex-col w-64 min-h-screen bg-surface border-r border-outline-variant shrink-0">
+    <div class="h-16 px-6 flex items-center gap-2.5 border-b border-outline-variant">
+      <span class="w-8 h-8 rounded-md bg-primary text-on-primary flex items-center justify-center">
+        <i data-lucide="heart-handshake" class="w-4 h-4" aria-hidden="true"></i>
+      </span>
+      <span class="font-headline text-headline-sm text-on-surface">CareNest</span>
+    </div>
+
+    <div class="px-4 py-3 border-b border-outline-variant">
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-md">
+        <i data-lucide="stethoscope" class="w-3.5 h-3.5" aria-hidden="true"></i>
+        <span>Nurse Portal</span>
+      </span>
+    </div>
+
+    <nav aria-label="Nurse Dashboard Navigation" class="flex-1 px-3 py-4 flex flex-col gap-1">
+      <a href="#dashboard" class="flex items-center gap-3 px-3 py-2.5 rounded bg-primary-container text-on-primary-container font-label text-label-lg">
+        <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        <span>Dashboard</span>
+      </a>
+      <a href="#profile" class="flex items-center gap-3 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+        <i data-lucide="user-check" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        <span>My Profile</span>
+      </a>
+      <a href="#booking-requests" class="flex items-center justify-between gap-3 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+        <span class="flex items-center gap-3">
+          <i data-lucide="inbox" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          <span>Booking Requests</span>
+        </span>
+        <span class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-primary text-on-primary font-label text-label-sm tabular-nums">3</span>
+      </a>
+      <a href="#my-patients" class="flex items-center gap-3 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+        <i data-lucide="heart-pulse" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        <span>My Patients</span>
+      </a>
+      <a href="#schedule" class="flex items-center gap-3 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+        <i data-lucide="calendar" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        <span>My Schedule</span>
+      </a>
+      <a href="../nurse-attendance-care/NurseAttendanceAndCare.html" class="flex items-center gap-3 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+        <i data-lucide="clock" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        <span>Attendance</span>
+      </a>
+      <a href="../nurse-attendance-care/NurseAttendanceAndCare.html#care-report" class="flex items-center gap-3 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+        <i data-lucide="clipboard-list" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        <span>Care Reports</span>
+      </a>
+      <a href="#earnings" class="flex items-center gap-3 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+        <i data-lucide="wallet" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        <span>Earnings</span>
+      </a>
+      <a href="#messages" class="flex items-center gap-3 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+        <i data-lucide="message-square" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        <span>Messages</span>
+      </a>
+      <a href="#reviews" class="flex items-center gap-3 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+        <i data-lucide="star" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        <span>Reviews</span>
+      </a>
+      <a href="#settings" class="flex items-center gap-3 px-3 py-2.5 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+        <i data-lucide="settings" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        <span>Settings</span>
+      </a>
+    </nav>
+  </aside>
+
+  <!-- Main Shell -->
+  <div class="flex-1 min-w-0 flex flex-col">
+    <!-- Top Header -->
+    <header class="h-16 bg-surface border-b border-outline-variant px-6 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <button type="button" aria-label="Open navigation menu" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded border border-outline-variant text-on-surface hover:bg-surface-muted">
+          <i data-lucide="menu" class="w-5 h-5" aria-hidden="true"></i>
+        </button>
+        <h1 class="font-headline text-headline-sm text-on-surface" data-design-text-token="headline-sm">Nurse Dashboard</h1>
+      </div>
+
+      <div class="flex items-center gap-4">
+        <!-- Availability Toggle -->
+        <button type="button" id="availability-toggle" onclick="toggleAvailability()" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-success-container text-on-success-container font-label text-label-md transition-colors duration-state-change">
+          <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+          <span>Available for Shifts</span>
+        </button>
+
+        <div class="flex items-center gap-2.5 pl-3 border-l border-outline-variant">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDrBNhNSrZ9PoH2uF08kECqKkqPkBZ0NukMONgAWGpazrVEMrwwVSfokivBj8u84nB5Ar8mwpu2Y0XxTc4-4wsNrzqohYsqhfTfHBG5NmCAZZhQwsrf95VUESdWNrMrEvEOXNN4VhHwEED1X17sJqa-dqXQXJHetuRPaGdtCPDPhukdTjoW_bBfTq8-Ypy6JpURMnS1-uwd2YMgrA4nDzJzIkNKwYanqlRmMGyGXTi5Fet5UJGsQY0" alt="Farhana Rahman, RN" class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-stitch-original-src="579715aa356254df===../../images/nurse_farhana.jpg">
+          <div class="hidden sm:block">
+            <p class="font-label text-label-md text-on-surface">Farhana Rahman, RN</p>
+            <p class="font-body text-body-sm text-on-surface-variant">Verified RN</p>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dashboard Content -->
+    <main class="flex-1 p-6 lg:p-8 max-w-6xl w-full mx-auto flex flex-col gap-6">
+      <!-- 5 KPI Cards -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-stretch">
+        <article class="bg-surface border border-outline-variant rounded-lg p-5 flex flex-col justify-between gap-2 h-full">
+          <span class="font-label text-label-md text-on-surface-variant">Total Earnings</span>
+          <p class="font-headline text-headline-md text-on-surface tabular-nums">$3,840</p>
+          <p class="font-body text-body-sm text-success">+$420 this week</p>
+        </article>
+        <article class="bg-surface border border-outline-variant rounded-lg p-5 flex flex-col justify-between gap-2 h-full">
+          <span class="font-label text-label-md text-on-surface-variant">Upcoming Shifts</span>
+          <p class="font-headline text-headline-md text-on-surface tabular-nums">4</p>
+          <p class="font-body text-body-sm text-on-surface-variant">Next: Today, 09:00 AM</p>
+        </article>
+        <article class="bg-surface border border-outline-variant rounded-lg p-5 flex flex-col justify-between gap-2 h-full">
+          <span class="font-label text-label-md text-on-surface-variant">Completed Shifts</span>
+          <p class="font-headline text-headline-md text-on-surface tabular-nums">42</p>
+          <p class="font-body text-body-sm text-on-surface-variant">100% reports filed</p>
+        </article>
+        <article class="bg-surface border border-outline-variant rounded-lg p-5 flex flex-col justify-between gap-2 h-full">
+          <span class="font-label text-label-md text-on-surface-variant">Pending Requests</span>
+          <p class="font-headline text-headline-md text-primary tabular-nums">3</p>
+          <p class="font-body text-body-sm text-on-surface-variant">Awaiting response</p>
+        </article>
+        <article class="bg-surface border border-outline-variant rounded-lg p-5 flex flex-col justify-between gap-2 h-full">
+          <span class="font-label text-label-md text-on-surface-variant">Average Rating</span>
+          <p class="font-headline text-headline-md text-on-surface tabular-nums">4.9 ★</p>
+          <p class="font-body text-body-sm text-on-surface-variant">124 family reviews</p>
+        </article>
+      </section>
+
+      <!-- Booking Requests & Weekly Earnings -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left 7 cols: Booking Requests -->
+        <section id="booking-requests" class="lg:col-span-7 bg-surface border border-outline-variant rounded-lg p-6 flex flex-col gap-5">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="font-headline text-headline-sm text-on-surface">Recent Booking Requests</h2>
+              <p class="font-body text-body-sm text-on-surface-variant">Review patient care needs and respond promptly.</p>
+            </div>
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-warning-container text-on-warning-container font-label text-label-md">3 Pending</span>
+          </div>
+
+          <div class="flex flex-col gap-4">
+            <!-- Request 1 (Connected to Family Booking Flow #CN-4109) -->
+            <article id="req-4109" class="p-4 rounded-lg border border-outline-variant bg-surface-subtle flex flex-col gap-3">
+              <div class="flex items-start justify-between gap-4">
+                <div class="flex items-start gap-3">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrBHyeJT-2RbFyqBK-oOsO_UJNSLpEtKkG7eFs7y8D6LK9jP00H2KqICOG5zvuvsQAPC6xFTlgd_ftRYqn6c8dzMOPswBAYJdsh-RWD5IcJxIYmlEIRr8eKmgmB6rceYk0FKSB84gmG90T1UfMIMFUFMb5abXuPlcdtyXUYmVPXaeCzAklxJECkY_Kp81nzhOSLv7WaQ9AUo07bDVAKAOvPPUNpUFvdQCzvcnspcME-tX40XhvzZkZ3W" alt="Abdul Karim" class="w-11 h-11 rounded-full object-cover border border-outline-variant shrink-0" data-stitch-original-src="a96cab7da324aa1a===../../images/patient_abdul.jpg">
+                  <div>
+                    <p class="font-title text-title-md text-on-surface">Abdul Karim (76 yrs)</p>
+                    <p class="font-body text-body-sm text-on-surface-variant">Family: Tariq Mahmud • Gulshan 2</p>
+                  </div>
+                </div>
+                <span class="font-mono text-mono-md text-primary tabular-nums shrink-0">$224.00</span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-4 text-body-sm text-on-surface-variant">
+                <span class="inline-flex items-center gap-1.5 tabular-nums"><i data-lucide="calendar" class="w-4 h-4 text-primary" aria-hidden="true"></i>Tue, Dec 08, 2026</span>
+                <span class="inline-flex items-center gap-1.5 tabular-nums"><i data-lucide="clock" class="w-4 h-4 text-primary" aria-hidden="true"></i>09:00 AM – 05:00 PM (8 hrs)</span>
+              </div>
+
+              <p class="font-body text-body-sm text-on-surface">
+                Care notes: Morning medication reminders, 20-minute indoor walk, and evening blood pressure log.
+              </p>
+
+              <div class="flex items-center gap-3 pt-2 border-t border-outline-variant">
+                <button type="button" onclick="handleRequest(&#39;req-4109&#39;, &#39;accepted&#39;)" class="flex-1 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-hover transition-colors duration-state-change">Accept Request</button>
+                <button type="button" onclick="handleRequest(&#39;req-4109&#39;, &#39;declined&#39;)" class="px-4 py-2 rounded border border-outline text-on-surface font-label text-label-lg hover:bg-surface-muted transition-colors duration-state-change">Decline</button>
+              </div>
+            </article>
+
+            <!-- Request 2 -->
+            <article id="req-4112" class="p-4 rounded-lg border border-outline-variant bg-surface-subtle flex flex-col gap-3">
+              <div class="flex items-start justify-between gap-4">
+                <div class="flex items-start gap-3">
+                  <span class="w-11 h-11 rounded-full bg-accent text-on-accent font-label text-label-md flex items-center justify-center shrink-0">SC</span>
+                  <div>
+                    <p class="font-title text-title-md text-on-surface">Rehana Chowdhury (81 yrs)</p>
+                    <p class="font-body text-body-sm text-on-surface-variant">Family: Samira Chowdhury • Banani</p>
+                  </div>
+                </div>
+                <span class="font-mono text-mono-md text-primary tabular-nums shrink-0">$168.00</span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-4 text-body-sm text-on-surface-variant">
+                <span class="inline-flex items-center gap-1.5 tabular-nums"><i data-lucide="calendar" class="w-4 h-4 text-primary" aria-hidden="true"></i>Thu, Dec 10, 2026</span>
+                <span class="inline-flex items-center gap-1.5 tabular-nums"><i data-lucide="clock" class="w-4 h-4 text-primary" aria-hidden="true"></i>10:00 AM – 04:00 PM (6 hrs)</span>
+              </div>
+
+              <div class="flex items-center gap-3 pt-2 border-t border-outline-variant">
+                <button type="button" onclick="handleRequest(&#39;req-4112&#39;, &#39;accepted&#39;)" class="flex-1 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-hover transition-colors duration-state-change">Accept Request</button>
+                <button type="button" onclick="handleRequest(&#39;req-4112&#39;, &#39;declined&#39;)" class="px-4 py-2 rounded border border-outline text-on-surface font-label text-label-lg hover:bg-surface-muted transition-colors duration-state-change">Decline</button>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- Right 5 cols: Active Shift + Weekly Earnings Chart -->
+        <div class="lg:col-span-5 flex flex-col gap-6">
+          <!-- Upcoming / Active Shift Card -->
+          <article class="bg-surface border border-outline-variant rounded-lg p-6 flex flex-col gap-4">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="font-title text-title-md text-on-surface">Current Shift</h2>
+              <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-md">In Progress</span>
+            </div>
+            <div class="p-4 rounded-md bg-surface-subtle border border-outline-variant flex items-center justify-between gap-3">
+              <div>
+                <p class="font-title text-title-md text-on-surface">Abdul Karim</p>
+                <p class="font-body text-body-sm text-on-surface-variant tabular-nums">09:00 AM – 05:00 PM • Gulshan 2</p>
+              </div>
+              <a href="../nurse-attendance-care/NurseAttendanceAndCare.html" class="shrink-0 px-3.5 py-2 rounded bg-primary text-on-primary font-label text-label-md hover:bg-primary-hover">Open Shift</a>
+            </div>
+          </article>
+
+          <!-- Weekly Earnings Bar Chart -->
+          <article class="bg-surface border border-outline-variant rounded-lg p-6 flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+              <h2 class="font-title text-title-md text-on-surface">Weekly Earnings</h2>
+              <span class="font-mono text-mono-md text-primary tabular-nums">$672.00</span>
+            </div>
+            <div class="grid grid-cols-7 gap-2 items-end h-36 pt-4 border-b border-outline-variant pb-2">
+              <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                <div class="w-full bg-primary-container rounded-t h-1/2"></div>
+                <span class="font-label text-label-sm text-on-surface-variant">Mon</span>
+              </div>
+              <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                <div class="w-full bg-primary rounded-t h-4/5"></div>
+                <span class="font-label text-label-sm text-on-surface-variant">Tue</span>
+              </div>
+              <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                <div class="w-full bg-primary-container rounded-t h-3/5"></div>
+                <span class="font-label text-label-sm text-on-surface-variant">Wed</span>
+              </div>
+              <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                <div class="w-full bg-surface-muted rounded-t h-1/5"></div>
+                <span class="font-label text-label-sm text-on-surface-variant">Thu</span>
+              </div>
+              <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                <div class="w-full bg-primary rounded-t h-4/5"></div>
+                <span class="font-label text-label-sm text-on-surface-variant">Fri</span>
+              </div>
+              <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                <div class="w-full bg-primary-container rounded-t h-2/3"></div>
+                <span class="font-label text-label-sm text-on-surface-variant">Sat</span>
+              </div>
+              <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                <div class="w-full bg-surface-muted rounded-t h-1/6"></div>
+                <span class="font-label text-label-sm text-on-surface-variant">Sun</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    let isAvailable = true;
+    function toggleAvailability() {
+      isAvailable = !isAvailable;
+      const btn = document.getElementById('availability-toggle');
+      const dot = btn.querySelector('span:first-child');
+      const text = btn.querySelector('span:last-child');
+      if (isAvailable) {
+        btn.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-success-container text-on-success-container font-label text-label-md transition-colors duration-state-change';
+        dot.className = 'w-2 h-2 rounded-full bg-success';
+        text.textContent = 'Available for Shifts';
+      } else {
+        btn.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-muted text-on-surface-variant font-label text-label-md transition-colors duration-state-change';
+        dot.className = 'w-2 h-2 rounded-full bg-on-surface-variant';
+        text.textContent = 'Unavailable';
+      }
+    }
+    function handleRequest(id, status) {
+      const card = document.getElementById(id);
+      if (!card) return;
+      const actions = card.querySelector('div:last-child');
+      if (status === 'accepted') {
+        actions.innerHTML = '<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-success-container text-on-success-container font-label text-label-md">Accepted • Added to Schedule</span>';
+      } else {
+        actions.innerHTML = '<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-error-container text-on-error-container font-label text-label-md">Declined</span>';
+      }
+    }
+  </script>
+
+
+</body></html>

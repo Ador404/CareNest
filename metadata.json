@@ -1,0 +1,6 @@
+{
+  "name": "CareNest Nurse Portal",
+  "description": "Nurse dashboard for managing home care shifts, booking requests, patient attendance, care reports, and earnings.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
