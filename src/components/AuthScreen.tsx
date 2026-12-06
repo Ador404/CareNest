@@ -169,10 +169,13 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       // First-time user: pre-fill name & suggested username, and take them to Create Account form
       setFullName(serverRes.verifiedName);
       if (!username.trim()) {
-        const suggested = serverRes.verifiedEmail
+        let suggested = serverRes.verifiedEmail
           .split('@')[0]
           .replace(/[^a-zA-Z0-9_.-]/g, '_')
           .slice(0, 24);
+        if (suggested.length < 3) {
+          suggested = `${suggested}_user`.slice(0, 24);
+        }
         setUsername(suggested);
       }
       setMode('register');

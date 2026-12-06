@@ -125,17 +125,12 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  useEffect(() => {
-    if (authUser && !portalState) {
-      void loadPortal();
-    }
-  }, [authUser, portalState, loadPortal]);
-
   async function handleAuthenticated(
     user: AuthUser,
     options?: { goToProfile?: boolean }
   ) {
     setAuthUser(user);
+    setPortalState(null);
     setNurseSection(options?.goToProfile ? 'profile' : 'dashboard');
     setFamilySection(options?.goToProfile ? 'family-profile' : 'family-dashboard');
     setMobileMenuOpen(false);

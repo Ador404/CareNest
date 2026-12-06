@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
@@ -112,8 +113,45 @@ function verifyToken(token: string): { sub: string; role: UserRole; exp: number 
   }
 }
 
+const USERS_STORE_PATH = path.join(os.tmpdir(), 'carenest-users-v1.json');
+
 const users = new Map<string, StoredUser>();
 const usersByUsername = new Map<string, StoredUser>();
+
+function userEmailKey(role: UserRole, email: string): string {
+  return `${role}:${email.trim().toLowerCase()}`;
+}
+
+function loadUsersFromDisk() {
+  try {
+    if (!fs.existsSync(USERS_STORE_PATH)) return;
+    const raw = fs.readFileSync(USERS_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as StoredUser[];
+    if (!Array.isArray(parsed)) return;
+    for (const u of parsed) {
+      if (u && u.id && u.email && u.username && (u.role === 'nurse' || u.role === 'family')) {
+        users.set(userEmailKey(u.role, u.email), u);
+        usersByUsername.set(u.username.toLowerCase(), u);
+      }
+    }
+  } catch {
+    // Start with empty user store if disk cache is unreadable
+  }
+}
+
+function saveUsersToDisk() {
+  try {
+    fs.writeFileSync(
+      USERS_STORE_PATH,
+      JSON.stringify(Array.from(users.values())),
+      { encoding: 'utf8', mode: 0o600 }
+    );
+  } catch {
+    // Non-fatal if temp directory is read-only
+  }
+}
+
+loadUsersFromDisk();
 
 function createInitialPortalData() {
   return {
@@ -848,50 +886,12 @@ function registerVerifiedUser(params: {
         }),
   };
 
-  users.set(email, newUser);
+  users.set(userEmailKey(role, email), newUser);
   usersByUsername.set(username.toLowerCase(), newUser);
+  saveUsersToDisk();
 
-  if (role === 'family' && newUser.familyContext) {
-    const patientId = `pat-${crypto.randomUUID().slice(0, 8)}`;
-    portalData.patients.unshift({
-      id: patientId,
-      name: newUser.familyContext.patientName,
-      age: newUser.familyContext.patientAge,
-      initials: makeInitials(newUser.familyContext.patientName),
-      familyContact: newUser.name,
-      familyPhone: newUser.familyContext.phone,
-      neighborhood: newUser.familyContext.neighborhood,
-      primaryCondition: newUser.familyContext.primaryCondition,
-      mobilityLevel: 'Home-assisted mobility',
-      medications: ['Scheduled daily prescription review'],
-      lastVitals: {
-        bloodPressure: '120/78 mmHg',
-        heartRate: 72,
-        temperature: '98.2 °F',
-        spo2: 98,
-        recordedAt: 'Onboarding Baseline',
-      },
-      nextShift: 'No shifts booked yet',
-    });
-
-    portalData.threads.unshift({
-      id: `msg-${crypto.randomUUID().slice(0, 8)}`,
-      familyName: newUser.name,
-      nurseName: portalData.nurseProfile.name,
-      patientName: newUser.familyContext.patientName,
-      neighborhood: newUser.familyContext.neighborhood,
-      initials: newUser.initials,
-      unreadForNurse: 0,
-      unreadForFamily: 1,
-      messages: [
-        {
-          id: `m-${Date.now()}`,
-          sender: 'nurse',
-          text: `Welcome to CareNest, ${newUser.name}! Your Gmail-verified family account is active. Share care notes for ${newUser.familyContext.patientName} or request a shift anytime.`,
-          timestamp: 'Just now',
-        },
-      ],
-    });
+  if (role === 'family') {
+    ensureFamilyPortalContext(newUser);
   } else if (role === 'nurse' && newUser.nurseMeta) {
     portalData.nurseProfile = {
       ...portalData.nurseProfile,
@@ -928,6 +928,63 @@ function registerVerifiedUser(params: {
   }
 
   return newUser;
+}
+
+function ensureFamilyPortalContext(user: StoredUser) {
+  if (user.role !== 'family' || !user.familyContext) return;
+  const ctx = user.familyContext;
+  const patLower = ctx.patientName.toLowerCase();
+  const famLower = user.name.toLowerCase();
+
+  const hasPatient = portalData.patients.some(
+    (p) => p.familyContact.toLowerCase() === famLower && p.name.toLowerCase() === patLower
+  );
+  if (!hasPatient) {
+    portalData.patients.unshift({
+      id: `pat-${crypto.randomUUID().slice(0, 8)}`,
+      name: ctx.patientName,
+      age: ctx.patientAge,
+      initials: makeInitials(ctx.patientName),
+      familyContact: user.name,
+      familyPhone: ctx.phone,
+      neighborhood: ctx.neighborhood,
+      primaryCondition: ctx.primaryCondition,
+      mobilityLevel: 'Home-assisted mobility',
+      medications: ['Scheduled daily prescription review'],
+      lastVitals: {
+        bloodPressure: '120/78 mmHg',
+        heartRate: 72,
+        temperature: '98.2 °F',
+        spo2: 98,
+        recordedAt: 'Onboarding Baseline',
+      },
+      nextShift: 'No shifts booked yet',
+    });
+  }
+
+  const hasThread = portalData.threads.some(
+    (t) => t.familyName.toLowerCase() === famLower && t.patientName.toLowerCase() === patLower
+  );
+  if (!hasThread) {
+    portalData.threads.unshift({
+      id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+      familyName: user.name,
+      nurseName: portalData.nurseProfile.name,
+      patientName: ctx.patientName,
+      neighborhood: ctx.neighborhood,
+      initials: user.initials,
+      unreadForNurse: 0,
+      unreadForFamily: 1,
+      messages: [
+        {
+          id: `m-${Date.now()}`,
+          sender: 'nurse',
+          text: `Welcome to CareNest, ${user.name}! Your Gmail-verified family account is active. Share care notes for ${ctx.patientName} or request a shift anytime.`,
+          timestamp: 'Just now',
+        },
+      ],
+    });
+  }
 }
 
 function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
@@ -976,7 +1033,11 @@ async function startServer() {
       });
       return;
     }
-    if (usersByUsername.has(username.toLowerCase()) || users.has(username.toLowerCase())) {
+    if (
+      usersByUsername.has(username.toLowerCase()) ||
+      users.has(userEmailKey('nurse', username)) ||
+      users.has(userEmailKey('family', username))
+    ) {
       res.status(409).json({
         error: 'That username is already taken. Please choose another username.',
       });
@@ -1006,7 +1067,12 @@ async function startServer() {
       return;
     }
 
-    const user = users.get(identifier) ?? usersByUsername.get(identifier);
+    const otherRole: UserRole = role === 'nurse' ? 'family' : 'nurse';
+    const user =
+      users.get(userEmailKey(role, identifier)) ??
+      usersByUsername.get(identifier) ??
+      users.get(userEmailKey(otherRole, identifier));
+
     if (!user || !user.passwordHash || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
       res.status(401).json({ error: 'Invalid username/Gmail or password.' });
       return;
@@ -1016,8 +1082,8 @@ async function startServer() {
       res.status(403).json({
         error:
           user.role === 'nurse'
-            ? 'This account is registered as a Nurse. Please switch to the Nurse Login portal.'
-            : 'This account is registered as a Patient / Family Member. Please switch to the Patient & Family Login portal.',
+            ? 'This account is registered as a Nurse. Please switch to the Nurse Login portal or create a Patient & Family account.'
+            : 'This account is registered as a Patient / Family Member. Please switch to the Patient & Family Login portal or create a Nurse account.',
       });
       return;
     }
@@ -1074,18 +1140,8 @@ async function startServer() {
       return;
     }
 
-    const existing = users.get(googleProfile.email);
+    const existing = users.get(userEmailKey(role, googleProfile.email));
     if (existing) {
-      if (existing.role !== role) {
-        res.status(403).json({
-          error:
-            existing.role === 'nurse'
-              ? 'This Gmail account is registered as a Nurse. Please switch to the Nurse Login portal.'
-              : 'This Gmail account is registered as a Patient / Family Member. Please switch to the Patient & Family Login portal.',
-        });
-        return;
-      }
-
       const token = signToken(existing.id, existing.role);
       res.json({
         status: 'authenticated',
@@ -1095,7 +1151,7 @@ async function startServer() {
       return;
     }
 
-    // Account does not exist yet
+    // Account does not exist yet for this portal role
     if (body.mode === 'login') {
       res.json({
         status: 'needs_registration',
@@ -1115,7 +1171,11 @@ async function startServer() {
       return;
     }
 
-    if (usersByUsername.has(username.toLowerCase()) || users.has(username.toLowerCase())) {
+    if (
+      usersByUsername.has(username.toLowerCase()) ||
+      users.has(userEmailKey('nurse', username)) ||
+      users.has(userEmailKey('family', username))
+    ) {
       res.status(409).json({
         error: 'That username is already taken. Please choose another username.',
       });
@@ -1200,6 +1260,9 @@ async function startServer() {
   // Shared Portal State (Scoped cleanly per role and family ownership)
   app.get('/api/portal/state', requireAuth, (req: AuthenticatedRequest, res) => {
     const user = req.authUser!;
+    if (user.role === 'family') {
+      ensureFamilyPortalContext(user);
+    }
     const effectiveNurseProfile =
       user.role === 'nurse'
         ? {
@@ -1711,6 +1774,7 @@ async function startServer() {
         'Hypertension & Cardiac Monitoring',
       phone: body.phone?.trim() || user.familyContext?.phone || '+880 1712-903411',
     };
+    saveUsersToDisk();
 
     res.json({ user: sanitizeUser(user) });
   });
@@ -1806,6 +1870,14 @@ async function startServer() {
   app.post('/api/portal/reset', requireAuth, requireRole('nurse'), (_req, res) => {
     portalData = createInitialPortalData();
     res.json({ ok: true });
+  });
+
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.get('/favicon.ico', (_req, res) => {
+    res.status(204).end();
   });
 
   // Serve Vite in dev, or built dist/ in production
