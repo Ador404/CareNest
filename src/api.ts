@@ -53,7 +53,8 @@ export type GoogleAuthServerResult =
     };
 
 export interface GoogleAuthPayload {
-  googleAccessToken: string;
+  googleAccessToken?: string;
+  firebaseIdToken?: string;
   role: UserRole;
   mode: 'login' | 'register';
   username?: string;

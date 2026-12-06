@@ -19,11 +19,14 @@ import {
   NURSE_QUALIFICATIONS,
   PRIMARY_CARE_NEEDS,
 } from '../constants/nurseOptions';
-import { googleSignIn } from '../firebaseAuth';
+import { getFreshVerifiedTokens, googleSignIn } from '../firebaseAuth';
 import type { AuthUser, UserRole } from '../types';
 
 interface AuthScreenProps {
-  onAuthenticated: (user: AuthUser, options?: { goToProfile?: boolean }) => void;
+  onAuthenticated: (
+    user: AuthUser,
+    options?: { goToProfile?: boolean }
+  ) => void | Promise<void>;
 }
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
@@ -81,6 +84,12 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [pendingGoogleAuth, setPendingGoogleAuth] = useState<{
+    accessToken?: string;
+    firebaseIdToken: string;
+    email: string;
+    displayName: string;
+  } | null>(null);
 
   // Username / Password login fields
   const [loginIdentifier, setLoginIdentifier] = useState('');
@@ -115,6 +124,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   function switchRole(role: UserRole) {
     setSelectedRole(role);
     setRegisterStep('form');
+    setPendingGoogleAuth(null);
     setError(null);
     setInfoMessage(null);
   }
@@ -122,6 +132,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   function switchMode(nextMode: 'login' | 'register') {
     setMode(nextMode);
     setRegisterStep('form');
+    setPendingGoogleAuth(null);
     setError(null);
     setInfoMessage(null);
   }
@@ -141,7 +152,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         loginIdentifier.trim(),
         loginPassword
       );
-      onAuthenticated(res.user);
+      await onAuthenticated(res.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
     } finally {
@@ -157,16 +168,23 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       const gRes = await googleSignIn();
       const serverRes = await authenticateWithGoogle({
         googleAccessToken: gRes.accessToken,
+        firebaseIdToken: gRes.firebaseIdToken,
         role: selectedRole,
         mode: 'login',
       });
 
       if (serverRes.status === 'authenticated') {
-        onAuthenticated(serverRes.user);
+        await onAuthenticated(serverRes.user);
         return;
       }
 
-      // First-time user: pre-fill name & suggested username, and take them to Create Account form
+      // First-time user: store verified Google credentials and take them to Create Account form
+      setPendingGoogleAuth({
+        accessToken: gRes.accessToken,
+        firebaseIdToken: gRes.firebaseIdToken,
+        email: serverRes.verifiedEmail,
+        displayName: serverRes.verifiedName,
+      });
       setFullName(serverRes.verifiedName);
       if (!username.trim()) {
         let suggested = serverRes.verifiedEmail
@@ -266,21 +284,43 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     }
   }
 
-  async function handleVerifyGmailAndComplete() {
+  async function handleVerifyGmailAndComplete(forceFreshPopup = false) {
     setError(null);
     setInfoMessage(null);
     setLoading(true);
     try {
-      const gRes = await googleSignIn();
+      let accessToken: string | undefined;
+      let firebaseIdToken: string | undefined;
+      let fallbackDisplayName = fullName.trim();
+
+      if (!forceFreshPopup && pendingGoogleAuth) {
+        const refreshed = await getFreshVerifiedTokens();
+        accessToken = refreshed.accessToken || pendingGoogleAuth.accessToken;
+        firebaseIdToken = refreshed.firebaseIdToken || pendingGoogleAuth.firebaseIdToken;
+        fallbackDisplayName = fallbackDisplayName || pendingGoogleAuth.displayName;
+      } else {
+        const gRes = await googleSignIn();
+        accessToken = gRes.accessToken;
+        firebaseIdToken = gRes.firebaseIdToken;
+        fallbackDisplayName = fallbackDisplayName || gRes.displayName;
+        setPendingGoogleAuth({
+          accessToken: gRes.accessToken,
+          firebaseIdToken: gRes.firebaseIdToken,
+          email: gRes.email,
+          displayName: gRes.displayName,
+        });
+      }
+
       const parsedAge = Math.max(50, Number(patientAgeInput) || 50);
 
       const res = await authenticateWithGoogle({
-        googleAccessToken: gRes.accessToken,
+        googleAccessToken: accessToken,
+        firebaseIdToken,
         role: selectedRole,
         mode: 'register',
         username: username.trim(),
         password,
-        name: fullName.trim() || gRes.displayName,
+        name: fallbackDisplayName,
         licenseNumber: isNurse ? licenseNumber : undefined,
         hourlyRate: isNurse ? hourlyRate : undefined,
         location: isNurse ? nurseLocation : familyLocation,
@@ -294,7 +334,9 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       });
 
       if (res.status === 'authenticated') {
-        onAuthenticated(res.user, { goToProfile: true });
+        await onAuthenticated(res.user, { goToProfile: true });
+      } else {
+        setError('Gmail verification did not complete account sign-in. Please try again.');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gmail verification failed.');
@@ -423,12 +465,11 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 </span>
               </div>
 
-              {error && (
-                <div
-                  role="alert"
-                  className="p-3.5 rounded bg-error-container text-on-error-container font-body text-body-sm"
-                >
-                  {error}
+              {pendingGoogleAuth && (
+                <div className="p-3.5 rounded bg-success-container text-on-success-container font-body text-body-sm flex items-center justify-between gap-2">
+                  <span>
+                    Gmail connected: <strong className="font-label">{pendingGoogleAuth.email}</strong>. Click Verify Gmail below to open your profile.
+                  </span>
                 </div>
               )}
 
@@ -474,12 +515,32 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 )}
               </div>
 
+              {error && (
+                <div
+                  role="alert"
+                  className="p-3.5 rounded bg-error-container text-on-error-container font-body text-body-sm"
+                >
+                  {error}
+                </div>
+              )}
+
               <div className="flex flex-col gap-3">
                 <GoogleButton
                   label={loading ? 'Verifying Gmail...' : 'Verify Gmail'}
                   disabled={loading}
-                  onClick={() => void handleVerifyGmailAndComplete()}
+                  onClick={() => void handleVerifyGmailAndComplete(false)}
                 />
+
+                {pendingGoogleAuth && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void handleVerifyGmailAndComplete(true)}
+                    className="inline-flex items-center justify-center px-4 py-2 rounded border border-outline-variant text-on-surface-variant font-label text-label-md hover:bg-surface-muted transition-colors disabled:opacity-50"
+                  >
+                    Use a different Gmail account
+                  </button>
+                )}
 
                 <button
                   type="button"

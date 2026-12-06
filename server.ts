@@ -43,9 +43,26 @@ interface AuthenticatedRequest extends Request {
   authUser?: StoredUser;
 }
 
-const PORT = 3000;
+const PORT =
+  process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3000 : 3000;
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24;
+
+function loadFirebaseApiKey(): string {
+  if (process.env.FIREBASE_API_KEY) return process.env.FIREBASE_API_KEY;
+  try {
+    const raw = fs.readFileSync(
+      path.resolve(process.cwd(), 'firebase-applet-config.json'),
+      'utf8'
+    );
+    const parsed = JSON.parse(raw) as { apiKey?: string };
+    return parsed.apiKey || '';
+  } catch {
+    return '';
+  }
+}
+
+const FIREBASE_API_KEY = loadFirebaseApiKey();
 
 const NURSE_AVATAR_URL =
   'https://lh3.googleusercontent.com/aida/ALJJyrDrBNhNSrZ9PoH2uF08kECqKkqPkBZ0NukMONgAWGpazrVEMrwwVSfokivBj8u84nB5Ar8mwpu2Y0XxTc4-4wsNrzqohYsqhfTfHBG5NmCAZZhQwsrf95VUESdWNrMrEvEOXNN4VhHwEED1X17sJqa-dqXQXJHetuRPaGdtCPDPhukdTjoW_bBfTq8-Ypy6JpURMnS1-uwd2YMgrA4nDzJzIkNKwYanqlRmMGyGXTi5Fet5UJGsQY0';
@@ -795,7 +812,7 @@ async function verifyGoogleAccessToken(accessToken: string): Promise<VerifiedGoo
   });
 
   if (!response.ok) {
-    throw new Error('Google authentication could not be verified. Please sign in with Google again.');
+    throw new Error('Google access token could not be verified.');
   }
 
   const info = (await response.json()) as {
@@ -814,6 +831,71 @@ async function verifyGoogleAccessToken(accessToken: string): Promise<VerifiedGoo
     name: (info.name || info.email.split('@')[0]).trim(),
     picture: info.picture,
   };
+}
+
+async function verifyFirebaseGoogleIdToken(idToken: string): Promise<VerifiedGoogleProfile> {
+  if (!FIREBASE_API_KEY) {
+    throw new Error('Google verification service is not configured on the server.');
+  }
+
+  const response = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error('Google session verification failed. Please verify your Gmail again.');
+  }
+
+  const data = (await response.json()) as {
+    users?: Array<{
+      email?: string;
+      emailVerified?: boolean;
+      displayName?: string;
+      photoUrl?: string;
+      providerUserInfo?: Array<{ providerId?: string }>;
+    }>;
+  };
+
+  const account = data.users?.[0];
+  const hasGoogleProvider = Boolean(
+    account?.providerUserInfo?.some((p) => p.providerId === 'google.com')
+  );
+
+  if (!account?.email || account.emailVerified === false || !hasGoogleProvider) {
+    throw new Error('A verified Google / Gmail account is required to access CareNest.');
+  }
+
+  return {
+    email: account.email.trim().toLowerCase(),
+    name: (account.displayName || account.email.split('@')[0]).trim(),
+    picture: account.photoUrl,
+  };
+}
+
+async function verifyGoogleIdentity(params: {
+  googleAccessToken?: string;
+  firebaseIdToken?: string;
+}): Promise<VerifiedGoogleProfile> {
+  if (params.googleAccessToken) {
+    try {
+      return await verifyGoogleAccessToken(params.googleAccessToken);
+    } catch (err) {
+      if (!params.firebaseIdToken) {
+        throw err;
+      }
+    }
+  }
+
+  if (params.firebaseIdToken) {
+    return verifyFirebaseGoogleIdToken(params.firebaseIdToken);
+  }
+
+  throw new Error('Google authentication could not be verified. Please sign in with Google again.');
 }
 
 function registerVerifiedUser(params: {
@@ -1099,6 +1181,7 @@ async function startServer() {
   app.post('/api/auth/google', async (req, res) => {
     const body = req.body as {
       googleAccessToken?: string;
+      firebaseIdToken?: string;
       role?: UserRole;
       mode?: 'login' | 'register';
       username?: string;
@@ -1123,7 +1206,16 @@ async function startServer() {
       return;
     }
 
-    if (!body.googleAccessToken || typeof body.googleAccessToken !== 'string') {
+    const googleAccessToken =
+      typeof body.googleAccessToken === 'string' && body.googleAccessToken.trim()
+        ? body.googleAccessToken.trim()
+        : undefined;
+    const firebaseIdToken =
+      typeof body.firebaseIdToken === 'string' && body.firebaseIdToken.trim()
+        ? body.firebaseIdToken.trim()
+        : undefined;
+
+    if (!googleAccessToken && !firebaseIdToken) {
       res.status(400).json({
         error: 'Gmail authentication via Google Sign-In is required.',
       });
@@ -1132,7 +1224,7 @@ async function startServer() {
 
     let googleProfile: VerifiedGoogleProfile;
     try {
-      googleProfile = await verifyGoogleAccessToken(body.googleAccessToken);
+      googleProfile = await verifyGoogleIdentity({ googleAccessToken, firebaseIdToken });
     } catch (err) {
       res.status(401).json({
         error: err instanceof Error ? err.message : 'Unable to verify Google account.',

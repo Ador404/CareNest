@@ -14,6 +14,15 @@ export function ProfileView({ profile, onUpdateProfile }: ProfileViewProps) {
   const [draft, setDraft] = useState<NurseProfile>(profile);
   const [savedNotice, setSavedNotice] = useState(false);
 
+  const initials = profile.name
+    .replace(/,\s*RN$/i, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('') || 'RN';
+
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
     onUpdateProfile(draft);
@@ -29,7 +38,7 @@ export function ProfileView({ profile, onUpdateProfile }: ProfileViewProps) {
           <Avatar
             src={profile.avatarUrl}
             alt={profile.name}
-            initials="FR"
+            initials={initials}
             sizeClass="w-16 h-16"
             fallbackTone="primary"
           />
