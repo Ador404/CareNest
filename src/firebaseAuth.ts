@@ -1,17 +1,39 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   type User,
+  type UserCredential,
 } from 'firebase/auth';
-import firebaseConfig from '../firebase-applet-config.json';
+import defaultFirebaseConfig from '../firebase-applet-config.json';
 
 export const SCOPES = [
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/userinfo.profile',
 ];
+
+const envConfig = import.meta.env as Record<string, string | undefined>;
+const firebaseConfig = {
+  ...defaultFirebaseConfig,
+  ...(envConfig.VITE_FIREBASE_API_KEY ? { apiKey: envConfig.VITE_FIREBASE_API_KEY } : {}),
+  ...(envConfig.VITE_FIREBASE_AUTH_DOMAIN
+    ? { authDomain: envConfig.VITE_FIREBASE_AUTH_DOMAIN }
+    : {}),
+  ...(envConfig.VITE_FIREBASE_PROJECT_ID
+    ? { projectId: envConfig.VITE_FIREBASE_PROJECT_ID }
+    : {}),
+  ...(envConfig.VITE_FIREBASE_STORAGE_BUCKET
+    ? { storageBucket: envConfig.VITE_FIREBASE_STORAGE_BUCKET }
+    : {}),
+  ...(envConfig.VITE_FIREBASE_MESSAGING_SENDER_ID
+    ? { messagingSenderId: envConfig.VITE_FIREBASE_MESSAGING_SENDER_ID }
+    : {}),
+  ...(envConfig.VITE_FIREBASE_APP_ID ? { appId: envConfig.VITE_FIREBASE_APP_ID } : {}),
+};
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -27,6 +49,80 @@ provider.setCustomParameters({
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 let cachedFirebaseIdToken: string | null = null;
+
+export function isInAppBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /FBAN|FBAV|FB_IAB|Orca-Android|Messenger|Instagram|WhatsApp|Line\/|MicroMessenger|Snapchat|Twitter|LinkedInApp|ByteLocale|musical_ly|TikTok|\bwv\b/i.test(
+    ua
+  );
+}
+
+export function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+    navigator.userAgent || ''
+  );
+}
+
+export function isEmbeddedIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+async function extractGoogleResult(result: UserCredential): Promise<GoogleAuthResult> {
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  const firebaseIdToken = await result.user.getIdToken();
+  const accessToken = credential?.accessToken || undefined;
+
+  if (!accessToken && !firebaseIdToken) {
+    throw new Error('Could not obtain a verified Google credential. Please try again.');
+  }
+
+  const email = result.user.email || '';
+  if (!email) {
+    throw new Error('No email address returned by Google account.');
+  }
+
+  cachedAccessToken = accessToken ?? null;
+  cachedFirebaseIdToken = firebaseIdToken;
+
+  return {
+    user: result.user,
+    accessToken,
+    firebaseIdToken,
+    email,
+    displayName: result.user.displayName || email.split('@')[0],
+    photoUrl: result.user.photoURL || undefined,
+  };
+}
+
+function formatFirebaseAuthError(error: unknown): Error {
+  const firebaseErr = error as { code?: string; message?: string };
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+
+  if (firebaseErr?.code === 'auth/popup-closed-by-user') {
+    return new Error('Google sign-in popup was closed before completing verification.');
+  }
+  if (firebaseErr?.code === 'auth/cancelled-popup-request') {
+    return new Error('A Google sign-in popup was already open. Please try again.');
+  }
+  if (firebaseErr?.code === 'auth/popup-blocked') {
+    return new Error(
+      'Popup was blocked by your browser. Please allow popups for CareNest or use full-page Gmail redirect.'
+    );
+  }
+  if (firebaseErr?.code === 'auth/unauthorized-domain') {
+    return new Error(
+      `Domain "${host}" is not authorized for Google Sign-In in Firebase Authentication. Add "${host}" to Authorized domains (or use your own Firebase project settings / the CareNest Shared App URL).`
+    );
+  }
+  return new Error(firebaseErr?.message || 'Google sign-in failed. Please try again.');
+}
 
 export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
@@ -58,7 +154,35 @@ export interface GoogleAuthResult {
   photoUrl?: string;
 }
 
-export const googleSignIn = async (): Promise<GoogleAuthResult> => {
+export async function startGoogleRedirectSignIn(): Promise<void> {
+  if (isEmbeddedIframe()) {
+    throw new Error(
+      'Full-page redirect is not available inside an embedded preview frame. Please open the app link directly in Chrome or Safari.'
+    );
+  }
+  try {
+    isSigningIn = true;
+    await signInWithRedirect(auth, provider);
+  } catch (error: unknown) {
+    isSigningIn = false;
+    throw formatFirebaseAuthError(error);
+  }
+}
+
+export async function consumeGoogleRedirectResult(): Promise<GoogleAuthResult | null> {
+  try {
+    const result = await getRedirectResult(auth);
+    if (!result) return null;
+    return await extractGoogleResult(result);
+  } catch (error: unknown) {
+    throw formatFirebaseAuthError(error);
+  }
+}
+
+export const googleSignIn = async (options?: {
+  allowRedirectFallback?: boolean;
+  onBeforeRedirect?: () => void;
+}): Promise<GoogleAuthResult | null> => {
   if (isSigningIn) {
     throw new Error('Google sign-in is already open. Please finish or close the popup window.');
   }
@@ -66,49 +190,23 @@ export const googleSignIn = async (): Promise<GoogleAuthResult> => {
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    const firebaseIdToken = await result.user.getIdToken();
-    const accessToken = credential?.accessToken || undefined;
-
-    if (!accessToken && !firebaseIdToken) {
-      throw new Error('Could not obtain a verified Google credential. Please try again.');
-    }
-
-    const email = result.user.email || '';
-    if (!email) {
-      throw new Error('No email address returned by Google account.');
-    }
-
-    cachedAccessToken = accessToken ?? null;
-    cachedFirebaseIdToken = firebaseIdToken;
-
-    return {
-      user: result.user,
-      accessToken,
-      firebaseIdToken,
-      email,
-      displayName: result.user.displayName || email.split('@')[0],
-      photoUrl: result.user.photoURL || undefined,
-    };
+    return await extractGoogleResult(result);
   } catch (error: unknown) {
-    const firebaseErr = error as { code?: string; message?: string };
-    if (firebaseErr?.code === 'auth/popup-closed-by-user') {
-      throw new Error('Google sign-in popup was closed before completing verification.');
+    const firebaseErr = error as { code?: string };
+    const shouldRedirectFallback =
+      options?.allowRedirectFallback !== false &&
+      !isEmbeddedIframe() &&
+      (firebaseErr?.code === 'auth/popup-blocked' ||
+        firebaseErr?.code === 'auth/operation-not-supported-in-this-environment' ||
+        (isMobileDevice() && firebaseErr?.code === 'auth/internal-error'));
+
+    if (shouldRedirectFallback) {
+      options?.onBeforeRedirect?.();
+      await signInWithRedirect(auth, provider);
+      return null;
     }
-    if (firebaseErr?.code === 'auth/cancelled-popup-request') {
-      throw new Error('A Google sign-in popup was already open. Please click Verify Gmail again.');
-    }
-    if (firebaseErr?.code === 'auth/popup-blocked') {
-      throw new Error(
-        'Popup was blocked by your browser. Please allow popups for CareNest and click Verify Gmail again.'
-      );
-    }
-    if (firebaseErr?.code === 'auth/unauthorized-domain') {
-      throw new Error(
-        'This domain is not authorized for Google Sign-In. Please open the app from its CareNest URL.'
-      );
-    }
-    throw new Error(firebaseErr?.message || 'Google sign-in failed. Please try again.');
+
+    throw formatFirebaseAuthError(error);
   } finally {
     isSigningIn = false;
   }

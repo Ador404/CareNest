@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Copy,
+  ExternalLink,
   HeartHandshake,
   Lock,
   Stethoscope,
@@ -19,7 +21,15 @@ import {
   NURSE_QUALIFICATIONS,
   PRIMARY_CARE_NEEDS,
 } from '../constants/nurseOptions';
-import { getFreshVerifiedTokens, googleSignIn } from '../firebaseAuth';
+import {
+  consumeGoogleRedirectResult,
+  getFreshVerifiedTokens,
+  googleSignIn,
+  isEmbeddedIframe,
+  isInAppBrowser,
+  isMobileDevice,
+  startGoogleRedirectSignIn,
+} from '../firebaseAuth';
 import type { AuthUser, UserRole } from '../types';
 
 interface AuthScreenProps {
@@ -30,6 +40,25 @@ interface AuthScreenProps {
 }
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+const REDIRECT_DRAFT_KEY = 'carenest_pending_reg_draft';
+
+interface RedirectDraft {
+  selectedRole: UserRole;
+  mode: 'login' | 'register';
+  registerStep: 'form' | 'verify-gmail';
+  username: string;
+  fullName: string;
+  nurseLocation: string;
+  nurseQualification: string;
+  licenseNumber: string;
+  hourlyRate: number;
+  patientName: string;
+  patientAgeInput: string;
+  relationship: string;
+  familyLocation: string;
+  primaryCondition: string;
+  phone: string;
+}
 
 function GoogleButton({
   label,
@@ -90,6 +119,9 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     email: string;
     displayName: string;
   } | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const onAuthenticatedRef = useRef(onAuthenticated);
+  onAuthenticatedRef.current = onAuthenticated;
 
   // Username / Password login fields
   const [loginIdentifier, setLoginIdentifier] = useState('');
@@ -115,11 +147,146 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [phone, setPhone] = useState('');
 
   const isNurse = selectedRole === 'nurse';
+  const inAppBrowser = isInAppBrowser();
+  const showMobileRedirectOption = isMobileDevice() && !isEmbeddedIframe();
 
   const hasMinLen = password.length >= 8;
   const hasUpper = /[A-Z]/.test(password);
   const hasLower = /[a-z]/.test(password);
   const hasNumber = /\d/.test(password);
+
+  function saveNonSensitiveDraft(nextMode: 'login' | 'register', nextStep: 'form' | 'verify-gmail') {
+    try {
+      const draft: RedirectDraft = {
+        selectedRole,
+        mode: nextMode,
+        registerStep: nextStep,
+        username,
+        fullName,
+        nurseLocation,
+        nurseQualification,
+        licenseNumber,
+        hourlyRate,
+        patientName,
+        patientAgeInput,
+        relationship,
+        familyLocation,
+        primaryCondition,
+        phone,
+      };
+      window.sessionStorage.setItem(REDIRECT_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // Ignore storage errors in restricted browsers
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+
+    async function recoverRedirectAuth() {
+      let draft: RedirectDraft | null = null;
+      try {
+        const raw = window.sessionStorage.getItem(REDIRECT_DRAFT_KEY);
+        if (raw) {
+          draft = JSON.parse(raw) as RedirectDraft;
+          window.sessionStorage.removeItem(REDIRECT_DRAFT_KEY);
+        }
+      } catch {
+        draft = null;
+      }
+
+      if (draft && active) {
+        setSelectedRole(draft.selectedRole);
+        setMode(draft.mode);
+        setRegisterStep(draft.registerStep);
+        setUsername(draft.username || '');
+        setFullName(draft.fullName || '');
+        setNurseLocation(draft.nurseLocation || '');
+        setNurseQualification(draft.nurseQualification || '');
+        setLicenseNumber(draft.licenseNumber || 'BNMC-RN-54012');
+        setHourlyRate(draft.hourlyRate || 500);
+        setPatientName(draft.patientName || '');
+        setPatientAgeInput(draft.patientAgeInput || '50');
+        setRelationship(draft.relationship || FAMILY_RELATIONSHIPS[0]);
+        setFamilyLocation(draft.familyLocation || NURSE_LOCATIONS[1]);
+        setPrimaryCondition(draft.primaryCondition || '');
+        setPhone(draft.phone || '');
+      }
+
+      try {
+        const redirectResult = await consumeGoogleRedirectResult();
+        if (!redirectResult || !active) return;
+
+        const targetRole = draft?.selectedRole || 'nurse';
+        const isRegisterStep2 = draft?.mode === 'register' && draft?.registerStep === 'verify-gmail';
+
+        if (isRegisterStep2) {
+          setPendingGoogleAuth({
+            accessToken: redirectResult.accessToken,
+            firebaseIdToken: redirectResult.firebaseIdToken,
+            email: redirectResult.email,
+            displayName: redirectResult.displayName,
+          });
+          setInfoMessage(
+            `Gmail verified (${redirectResult.email}). Confirm your password below and click Verify Gmail to open your profile.`
+          );
+          return;
+        }
+
+        setLoading(true);
+        const serverRes = await authenticateWithGoogle({
+          googleAccessToken: redirectResult.accessToken,
+          firebaseIdToken: redirectResult.firebaseIdToken,
+          role: targetRole,
+          mode: 'login',
+        });
+        if (!active) return;
+
+        if (serverRes.status === 'authenticated') {
+          await onAuthenticatedRef.current(serverRes.user);
+          return;
+        }
+
+        setPendingGoogleAuth({
+          accessToken: redirectResult.accessToken,
+          firebaseIdToken: redirectResult.firebaseIdToken,
+          email: serverRes.verifiedEmail,
+          displayName: serverRes.verifiedName,
+        });
+        setFullName(serverRes.verifiedName);
+        if (!draft?.username?.trim()) {
+          let suggested = serverRes.verifiedEmail
+            .split('@')[0]
+            .replace(/[^a-zA-Z0-9_.-]/g, '_')
+            .slice(0, 24);
+          if (suggested.length < 3) {
+            suggested = `${suggested}_user`.slice(0, 24);
+          }
+          setUsername(suggested);
+        }
+        setMode('register');
+        setRegisterStep('form');
+        setInfoMessage(
+          targetRole === 'nurse'
+            ? 'Gmail connected. Complete your Nurse account details below, then click Verify Gmail.'
+            : 'Gmail connected. Complete your Patient & Family details below, then click Verify Gmail.'
+        );
+      } catch (err) {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Google sign-in redirect failed.');
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void recoverRedirectAuth();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function switchRole(role: UserRole) {
     setSelectedRole(role);
@@ -165,7 +332,11 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     setInfoMessage(null);
     setLoading(true);
     try {
-      const gRes = await googleSignIn();
+      const gRes = await googleSignIn({
+        onBeforeRedirect: () => saveNonSensitiveDraft('login', 'form'),
+      });
+      if (!gRes) return;
+
       const serverRes = await authenticateWithGoogle({
         googleAccessToken: gRes.accessToken,
         firebaseIdToken: gRes.firebaseIdToken,
@@ -287,6 +458,14 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   async function handleVerifyGmailAndComplete(forceFreshPopup = false) {
     setError(null);
     setInfoMessage(null);
+
+    if (!PASSWORD_REGEX.test(password)) {
+      setError(
+        'Please enter your password (8+ characters with uppercase, lowercase, and a number) before completing verification.'
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       let accessToken: string | undefined;
@@ -299,7 +478,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         firebaseIdToken = refreshed.firebaseIdToken || pendingGoogleAuth.firebaseIdToken;
         fallbackDisplayName = fallbackDisplayName || pendingGoogleAuth.displayName;
       } else {
-        const gRes = await googleSignIn();
+        const gRes = await googleSignIn({
+          onBeforeRedirect: () => saveNonSensitiveDraft('register', 'verify-gmail'),
+        });
+        if (!gRes) return;
         accessToken = gRes.accessToken;
         firebaseIdToken = gRes.firebaseIdToken;
         fallbackDisplayName = fallbackDisplayName || gRes.displayName;
@@ -342,6 +524,29 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       setError(err instanceof Error ? err.message : 'Gmail verification failed.');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleMobileRedirectTrigger(targetMode: 'login' | 'register') {
+    setError(null);
+    setInfoMessage(null);
+    setLoading(true);
+    try {
+      saveNonSensitiveDraft(targetMode, targetMode === 'register' ? 'verify-gmail' : 'form');
+      await startGoogleRedirectSignIn();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to start full-page Gmail redirect.');
+      setLoading(false);
+    }
+  }
+
+  async function handleCopyUrl() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      setCopiedLink(false);
     }
   }
 
@@ -450,6 +655,28 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
 
         {/* Auth Card */}
         <section className="bg-surface border border-outline-variant rounded-lg p-6 lg:p-8 max-w-xl w-full mx-auto flex flex-col gap-6">
+          {inAppBrowser && (
+            <div className="p-4 rounded-lg bg-warning-container text-on-warning-container flex flex-col gap-2.5 text-body-sm">
+              <div className="flex items-start gap-2">
+                <ExternalLink className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <p className="font-label text-label-md">In-App Browser Detected</p>
+                  <p className="mt-0.5">
+                    WhatsApp, Facebook, and Messenger browsers block Google Sign-In popups. Open CareNest in Chrome or Safari to verify your Gmail.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyUrl()}
+                className="self-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface text-on-surface border border-outline font-label text-label-sm hover:bg-surface-muted"
+              >
+                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{copiedLink ? 'Link Copied! Paste in Chrome / Safari' : 'Copy Link for Chrome / Safari'}</span>
+              </button>
+            </div>
+          )}
+
           {mode === 'register' && registerStep === 'verify-gmail' ? (
             /* Next Interface: Verify Gmail */
             <div className="flex flex-col gap-6">
@@ -515,6 +742,28 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 )}
               </div>
 
+              {!PASSWORD_REGEX.test(password) && pendingGoogleAuth && (
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="confirm-redirect-password"
+                    className="font-label text-label-md text-on-surface"
+                  >
+                    Re-enter Account Password <span className="text-error">*</span>
+                  </label>
+                  <input
+                    id="confirm-redirect-password"
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="8+ chars, A-Z, a-z, 0-9"
+                    className="px-3.5 py-2.5 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
+                  />
+                </div>
+              )}
+
               {error && (
                 <div
                   role="alert"
@@ -524,12 +773,29 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 </div>
               )}
 
+              {infoMessage && (
+                <div className="p-3.5 rounded bg-primary-container text-on-primary-container font-body text-body-sm">
+                  {infoMessage}
+                </div>
+              )}
+
               <div className="flex flex-col gap-3">
                 <GoogleButton
                   label={loading ? 'Verifying Gmail...' : 'Verify Gmail'}
                   disabled={loading}
                   onClick={() => void handleVerifyGmailAndComplete(false)}
                 />
+
+                {showMobileRedirectOption && !pendingGoogleAuth && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void handleMobileRedirectTrigger('register')}
+                    className="inline-flex items-center justify-center px-4 py-2 rounded border border-outline-variant text-on-surface-variant font-label text-label-md hover:bg-surface-muted transition-colors disabled:opacity-50"
+                  >
+                    Popup blocked on phone? Use full-page Gmail redirect
+                  </button>
+                )}
 
                 {pendingGoogleAuth && (
                   <button
@@ -691,6 +957,17 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     disabled={loading}
                     onClick={() => void handleGoogleLogin()}
                   />
+
+                  {showMobileRedirectOption && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void handleMobileRedirectTrigger('login')}
+                      className="text-center font-label text-label-sm text-primary hover:text-primary-hover underline disabled:opacity-50"
+                    >
+                      Popup blocked on phone? Use full-page Gmail redirect
+                    </button>
+                  )}
 
                   <p className="text-center font-body text-body-sm text-on-surface-variant">
                     New to CareNest?{' '}
