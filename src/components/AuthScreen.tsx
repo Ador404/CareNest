@@ -30,6 +30,10 @@ import {
   isMobileDevice,
   startGoogleRedirectSignIn,
 } from '../firebaseAuth';
+import {
+  fetchUserPortalProfileFromFirestore,
+  saveUserPortalProfileToFirestore,
+} from '../firestoreDb';
 import type { AuthUser, UserRole } from '../types';
 
 interface AuthScreenProps {
@@ -234,11 +238,21 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         }
 
         setLoading(true);
+        const storedProfile = await fetchUserPortalProfileFromFirestore(
+          redirectResult.user.uid,
+          targetRole
+        );
         const serverRes = await authenticateWithGoogle({
           googleAccessToken: redirectResult.accessToken,
           firebaseIdToken: redirectResult.firebaseIdToken,
           role: targetRole,
           mode: 'login',
+          restoredProfile: storedProfile
+            ? {
+                ...storedProfile.user,
+                ...storedProfile.nurseMeta,
+              }
+            : undefined,
         });
         if (!active) return;
 
@@ -337,11 +351,21 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       });
       if (!gRes) return;
 
+      const storedProfile = await fetchUserPortalProfileFromFirestore(
+        gRes.user.uid,
+        selectedRole
+      );
       const serverRes = await authenticateWithGoogle({
         googleAccessToken: gRes.accessToken,
         firebaseIdToken: gRes.firebaseIdToken,
         role: selectedRole,
         mode: 'login',
+        restoredProfile: storedProfile
+          ? {
+              ...storedProfile.user,
+              ...storedProfile.nurseMeta,
+            }
+          : undefined,
       });
 
       if (serverRes.status === 'authenticated') {
@@ -516,6 +540,17 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       });
 
       if (res.status === 'authenticated') {
+        await saveUserPortalProfileToFirestore(
+          res.user,
+          isNurse
+            ? {
+                licenseNumber,
+                hourlyRate,
+                location: nurseLocation,
+                qualification: nurseQualification,
+              }
+            : undefined
+        );
         await onAuthenticated(res.user, { goToProfile: true });
       } else {
         setError('Gmail verification did not complete account sign-in. Please try again.');

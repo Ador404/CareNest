@@ -1,0 +1,216 @@
+{
+  "entities": {
+    "UserPortalProfile": {
+      "title": "User Portal Profile",
+      "description": "Private user account and role-specific clinical/family context stored per portal role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["nurse", "family"] },
+        "username": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[a-zA-Z0-9_.-]{3,32}$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "verifiedLabel": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "gmailVerified": { "type": "boolean" },
+        "initials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "avatarUrl": { "type": "string", "maxLength": 1000 },
+        "location": { "type": "string", "maxLength": 120 },
+        "qualification": { "type": "string", "maxLength": 180 },
+        "licenseNumber": { "type": "string", "maxLength": 64 },
+        "hourlyRate": { "type": "number" },
+        "title": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "familyContext": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "username", "email", "name", "verifiedLabel", "gmailVerified", "initials", "createdAt", "updatedAt"]
+    },
+    "NurseListing": {
+      "title": "Nurse Directory Listing",
+      "description": "Non-PII directory entry allowing signed-in families to browse and book verified nurses.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "initials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "avatarUrl": { "type": "string", "maxLength": 1000 },
+        "verifiedLabel": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "licenseNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "qualification": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "yearsExperience": { "type": "number" },
+        "hourlyRate": { "type": "number" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "serviceAreas": { "type": "array" },
+        "specialties": { "type": "array" },
+        "languages": { "type": "array" },
+        "available": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "initials", "verifiedLabel", "licenseNumber", "location", "qualification", "yearsExperience", "hourlyRate", "rating", "reviewCount", "serviceAreas", "specialties", "languages", "available", "createdAt", "updatedAt"]
+    },
+    "NurseState": {
+      "title": "Nurse Operational State",
+      "description": "Owner-only nurse shift attendance, schedule, BDT earnings ledger, and notification preferences.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "isNurseAvailable": { "type": "boolean" },
+        "totalEarnings": { "type": "number" },
+        "payoutAccountBalance": { "type": "number" },
+        "weeklyDays": { "type": "array" },
+        "earningsLedger": { "type": "array" },
+        "activeShift": { "type": "object" },
+        "schedule": { "type": "array" },
+        "settings": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "isNurseAvailable", "totalEarnings", "payoutAccountBalance", "weeklyDays", "earningsLedger", "activeShift", "schedule", "settings", "createdAt", "updatedAt"]
+    },
+    "BookingRequest": {
+      "title": "Home Care Booking Request",
+      "description": "Booking request created by a verified family and accepted or declined by a registered nurse.",
+      "type": "object",
+      "properties": {
+        "bookingCode": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "familyUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nurseUid": { "type": "string", "maxLength": 128 },
+        "patientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "patientAge": { "type": "number" },
+        "patientInitials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "familyContact": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "nurseName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "neighborhood": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "dateLabel": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "isoDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "timeRange": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "hours": { "type": "number" },
+        "ratePerHour": { "type": "number" },
+        "totalPayout": { "type": "number" },
+        "careNotes": { "type": "string", "maxLength": 1000 },
+        "careChecklist": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingCode", "familyUid", "patientName", "patientAge", "patientInitials", "familyContact", "nurseName", "neighborhood", "address", "dateLabel", "isoDate", "timeRange", "hours", "ratePerHour", "totalPayout", "careNotes", "careChecklist", "status", "createdAt", "updatedAt"]
+    },
+    "CareReport": {
+      "title": "Clinical Care Report",
+      "description": "Shift vitals and care summary submitted by a registered nurse.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "patientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "familyContact": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "familyUid": { "type": "string", "maxLength": 128 },
+        "nurseUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nurseName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "shiftDate": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "timeRange": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "bloodPressure": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "heartRate": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "temperature": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "bloodGlucose": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "moodAndAppetite": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "medicationsGiven": { "type": "boolean" },
+        "mobilityCompleted": { "type": "boolean" },
+        "summaryNotes": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "submittedAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patientId", "patientName", "familyContact", "nurseUid", "nurseName", "shiftDate", "timeRange", "bloodPressure", "heartRate", "temperature", "bloodGlucose", "moodAndAppetite", "medicationsGiven", "mobilityCompleted", "summaryNotes", "submittedAt", "createdAt"]
+    },
+    "MessageThread": {
+      "title": "Care Message Thread",
+      "description": "Conversation metadata between a family coordinator and nurse.",
+      "type": "object",
+      "properties": {
+        "familyUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nurseUid": { "type": "string", "maxLength": 128 },
+        "familyName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "nurseName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "patientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "neighborhood": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "initials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "unreadForNurse": { "type": "number" },
+        "unreadForFamily": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyUid", "familyName", "nurseName", "patientName", "neighborhood", "initials", "unreadForNurse", "unreadForFamily", "createdAt", "updatedAt"]
+    },
+    "MessageEntry": {
+      "title": "Care Message Entry",
+      "description": "Individual chat message inside a care message thread.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sender": { "type": "string", "enum": ["nurse", "family"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "timestamp": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "sender", "text", "timestamp", "createdAt"]
+    },
+    "CareReview": {
+      "title": "Care Review",
+      "description": "Family feedback and optional nurse reply for completed visits.",
+      "type": "object",
+      "properties": {
+        "familyUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "familyName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "patientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "nurseName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "neighborhood": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "dateLabel": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "reply": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyUid", "familyName", "patientName", "nurseName", "neighborhood", "dateLabel", "rating", "comment", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/portals/{portalRole}": {
+      "schema": { "$ref": "#/entities/UserPortalProfile" },
+      "description": "Private user account profile isolated per owner UID and portal role."
+    },
+    "/nurseDirectory/{nurseId}": {
+      "schema": { "$ref": "#/entities/NurseListing" },
+      "description": "Non-PII verified nurse directory entries readable by signed-in users."
+    },
+    "/nurseStates/{nurseId}": {
+      "schema": { "$ref": "#/entities/NurseState" },
+      "description": "Owner-only nurse operational state including BDT earnings, schedule, active shift, and settings."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/BookingRequest" },
+      "description": "Home-care booking requests scoped to the owning family and registered nurses."
+    },
+    "/careReports/{reportId}": {
+      "schema": { "$ref": "#/entities/CareReport" },
+      "description": "Clinical shift vitals and care reports submitted by registered nurses."
+    },
+    "/messages/{threadId}": {
+      "schema": { "$ref": "#/entities/MessageThread" },
+      "description": "Care coordination message threads between families and nurses."
+    },
+    "/messages/{threadId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/MessageEntry" },
+      "description": "Messages belonging to a care coordination thread."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/CareReview" },
+      "description": "Family reviews and nurse replies."
+    }
+  }
+}

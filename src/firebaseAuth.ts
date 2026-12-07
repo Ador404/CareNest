@@ -17,7 +17,7 @@ export const SCOPES = [
 ];
 
 const envConfig = import.meta.env as Record<string, string | undefined>;
-const firebaseConfig = {
+export const firebaseConfig = {
   ...defaultFirebaseConfig,
   ...(envConfig.VITE_FIREBASE_API_KEY ? { apiKey: envConfig.VITE_FIREBASE_API_KEY } : {}),
   ...(envConfig.VITE_FIREBASE_AUTH_DOMAIN
@@ -35,7 +35,7 @@ const firebaseConfig = {
   ...(envConfig.VITE_FIREBASE_APP_ID ? { appId: envConfig.VITE_FIREBASE_APP_ID } : {}),
 };
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 
 const provider = new GoogleAuthProvider();
@@ -101,7 +101,26 @@ async function extractGoogleResult(result: UserCredential): Promise<GoogleAuthRe
   };
 }
 
-function formatFirebaseAuthError(error: unknown): Error {
+async function isDomainAuthorizedLive(host: string): Promise<boolean> {
+  if (!host || !firebaseConfig.apiKey) return false;
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/projects?key=${encodeURIComponent(firebaseConfig.apiKey)}`
+    );
+    if (!res.ok) return false;
+    const data = (await res.json()) as { authorizedDomains?: string[] };
+    const domains = data.authorizedDomains || [];
+    const lowerHost = host.toLowerCase();
+    return domains.some((d) => {
+      const lowerDomain = d.toLowerCase();
+      return lowerHost === lowerDomain || lowerHost.endsWith(`.${lowerDomain}`);
+    });
+  } catch {
+    return false;
+  }
+}
+
+async function formatFirebaseAuthError(error: unknown): Promise<Error> {
   const firebaseErr = error as { code?: string; message?: string };
   const host = typeof window !== 'undefined' ? window.location.hostname : '';
 
@@ -117,8 +136,14 @@ function formatFirebaseAuthError(error: unknown): Error {
     );
   }
   if (firebaseErr?.code === 'auth/unauthorized-domain') {
+    const isNowAuthorized = await isDomainAuthorizedLive(host);
+    if (isNowAuthorized) {
+      return new Error(
+        `Domain "${host}" is now authorized in Firebase, but this open tab cached an earlier check. Please refresh the page once and click Verify Gmail again.`
+      );
+    }
     return new Error(
-      `Domain "${host}" is not authorized for Google Sign-In in Firebase Authentication. Add "${host}" to Authorized domains (or use your own Firebase project settings / the CareNest Shared App URL).`
+      `Domain "${host}" is not authorized for Google Sign-In in Firebase Authentication. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains (or use the CareNest Shared App URL).`
     );
   }
   return new Error(firebaseErr?.message || 'Google sign-in failed. Please try again.');
@@ -165,7 +190,7 @@ export async function startGoogleRedirectSignIn(): Promise<void> {
     await signInWithRedirect(auth, provider);
   } catch (error: unknown) {
     isSigningIn = false;
-    throw formatFirebaseAuthError(error);
+    throw await formatFirebaseAuthError(error);
   }
 }
 
@@ -175,7 +200,7 @@ export async function consumeGoogleRedirectResult(): Promise<GoogleAuthResult | 
     if (!result) return null;
     return await extractGoogleResult(result);
   } catch (error: unknown) {
-    throw formatFirebaseAuthError(error);
+    throw await formatFirebaseAuthError(error);
   }
 }
 
@@ -206,7 +231,7 @@ export const googleSignIn = async (options?: {
       return null;
     }
 
-    throw formatFirebaseAuthError(error);
+    throw await formatFirebaseAuthError(error);
   } finally {
     isSigningIn = false;
   }

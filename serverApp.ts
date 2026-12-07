@@ -1211,6 +1211,10 @@ export function createCareNestApp(): express.Express {
       address?: string;
       primaryCondition?: string;
       phone?: string;
+      restoredProfile?: SanitizedUser & {
+        licenseNumber?: string;
+        hourlyRate?: number;
+      };
     };
 
     const role = body.role;
@@ -1252,6 +1256,47 @@ export function createCareNestApp(): express.Express {
         status: 'authenticated',
         token,
         user: sanitizeUser(existing),
+      });
+      return;
+    }
+
+    if (
+      body.mode === 'login' &&
+      body.restoredProfile &&
+      body.restoredProfile.role === role &&
+      typeof body.restoredProfile.email === 'string' &&
+      body.restoredProfile.email.trim().toLowerCase() === googleProfile.email
+    ) {
+      const restored = restoreUserFromTokenProfile({
+        id: body.restoredProfile.id || `user-${role}-${crypto.randomUUID()}`,
+        username: body.restoredProfile.username || googleProfile.email.split('@')[0],
+        email: googleProfile.email,
+        name: body.restoredProfile.name || googleProfile.name,
+        role,
+        verifiedLabel:
+          body.restoredProfile.verifiedLabel ||
+          (role === 'nurse' ? 'Verified RN · Gmail Verified' : 'Family · Gmail Verified'),
+        gmailVerified: true,
+        avatarUrl: body.restoredProfile.avatarUrl || googleProfile.picture,
+        initials: body.restoredProfile.initials || makeInitials(googleProfile.name),
+        location: body.restoredProfile.location,
+        qualification: body.restoredProfile.qualification,
+        familyContext: body.restoredProfile.familyContext,
+      });
+      if (role === 'nurse' && restored.nurseMeta) {
+        if (body.restoredProfile.licenseNumber) {
+          restored.nurseMeta.licenseNumber = body.restoredProfile.licenseNumber;
+        }
+        if (typeof body.restoredProfile.hourlyRate === 'number') {
+          restored.nurseMeta.hourlyRate = body.restoredProfile.hourlyRate;
+        }
+      }
+      saveUsersToDisk();
+      const token = signToken(restored);
+      res.json({
+        status: 'authenticated',
+        token,
+        user: sanitizeUser(restored),
       });
       return;
     }

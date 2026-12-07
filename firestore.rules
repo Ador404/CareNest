@@ -1,0 +1,644 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isRegisteredNurse() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)/portals/nurse);
+    }
+
+    function isValidFamilyContext(ctx) {
+      return ctx is map &&
+        ctx.keys().hasAll([
+          'patientName',
+          'patientAge',
+          'relationship',
+          'neighborhood',
+          'address',
+          'primaryCondition',
+          'phone'
+        ]) &&
+        ctx.keys().hasOnly([
+          'patientName',
+          'patientAge',
+          'relationship',
+          'neighborhood',
+          'address',
+          'primaryCondition',
+          'phone'
+        ]) &&
+        isNonEmptyString(ctx.patientName, 100) &&
+        ctx.patientAge is number && ctx.patientAge >= 50 && ctx.patientAge <= 120 &&
+        isNonEmptyString(ctx.relationship, 64) &&
+        isNonEmptyString(ctx.neighborhood, 120) &&
+        isNonEmptyString(ctx.address, 240) &&
+        isNonEmptyString(ctx.primaryCondition, 180) &&
+        isNonEmptyString(ctx.phone, 40);
+    }
+
+    function isValidPortalProfile(data, userId, portalRole) {
+      return data.keys().hasAll([
+          'uid',
+          'role',
+          'username',
+          'email',
+          'name',
+          'verifiedLabel',
+          'gmailVerified',
+          'initials',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'role',
+          'username',
+          'email',
+          'name',
+          'verifiedLabel',
+          'gmailVerified',
+          'initials',
+          'avatarUrl',
+          'location',
+          'qualification',
+          'licenseNumber',
+          'hourlyRate',
+          'title',
+          'phone',
+          'bio',
+          'familyContext',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.role == portalRole &&
+        (data.role == 'nurse' || data.role == 'family') &&
+        data.username is string && data.username.size() >= 3 && data.username.size() <= 32 &&
+        data.username.matches('^[a-zA-Z0-9_.-]{3,32}$') &&
+        isNonEmptyString(data.email, 160) &&
+        isNonEmptyString(data.name, 100) &&
+        isNonEmptyString(data.verifiedLabel, 64) &&
+        data.gmailVerified is bool && data.gmailVerified == true &&
+        isNonEmptyString(data.initials, 4) &&
+        (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 1000)) &&
+        (!('location' in data) || isNonEmptyString(data.location, 120)) &&
+        (!('qualification' in data) || isNonEmptyString(data.qualification, 180)) &&
+        (!('licenseNumber' in data) || isNonEmptyString(data.licenseNumber, 64)) &&
+        (!('hourlyRate' in data) || (data.hourlyRate is number && data.hourlyRate >= 100 && data.hourlyRate <= 20000)) &&
+        (!('title' in data) || isNonEmptyString(data.title, 160)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 1000)) &&
+        (!('familyContext' in data) || isValidFamilyContext(data.familyContext)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNurseListing(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'name',
+          'initials',
+          'verifiedLabel',
+          'licenseNumber',
+          'location',
+          'qualification',
+          'yearsExperience',
+          'hourlyRate',
+          'rating',
+          'reviewCount',
+          'serviceAreas',
+          'specialties',
+          'languages',
+          'available',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid',
+          'name',
+          'initials',
+          'avatarUrl',
+          'verifiedLabel',
+          'licenseNumber',
+          'location',
+          'qualification',
+          'yearsExperience',
+          'hourlyRate',
+          'rating',
+          'reviewCount',
+          'serviceAreas',
+          'specialties',
+          'languages',
+          'available',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isNonEmptyString(data.ownerUid, 128) &&
+        isNonEmptyString(data.name, 100) &&
+        isNonEmptyString(data.initials, 4) &&
+        (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 1000)) &&
+        isNonEmptyString(data.verifiedLabel, 64) &&
+        isNonEmptyString(data.licenseNumber, 64) &&
+        isNonEmptyString(data.location, 120) &&
+        isNonEmptyString(data.qualification, 180) &&
+        data.yearsExperience is number && data.yearsExperience >= 0 && data.yearsExperience <= 70 &&
+        data.hourlyRate is number && data.hourlyRate >= 100 && data.hourlyRate <= 20000 &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        data.reviewCount is number && data.reviewCount >= 0 &&
+        data.serviceAreas is list && data.serviceAreas.size() >= 1 && data.serviceAreas.size() <= 10 && data.serviceAreas[0] is string &&
+        data.specialties is list && data.specialties.size() >= 1 && data.specialties.size() <= 10 && data.specialties[0] is string &&
+        data.languages is list && data.languages.size() >= 1 && data.languages.size() <= 5 && data.languages[0] is string &&
+        data.available is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNurseState(data, nurseId) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'isNurseAvailable',
+          'totalEarnings',
+          'payoutAccountBalance',
+          'weeklyDays',
+          'earningsLedger',
+          'activeShift',
+          'schedule',
+          'settings',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid',
+          'isNurseAvailable',
+          'totalEarnings',
+          'payoutAccountBalance',
+          'weeklyDays',
+          'earningsLedger',
+          'activeShift',
+          'schedule',
+          'settings',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerUid == nurseId &&
+        data.ownerUid == request.auth.uid &&
+        data.isNurseAvailable is bool &&
+        data.totalEarnings is number && data.totalEarnings >= 0 &&
+        data.payoutAccountBalance is number && data.payoutAccountBalance >= 0 &&
+        data.weeklyDays is list && data.weeklyDays.size() == 7 && data.weeklyDays[0] is map &&
+        data.earningsLedger is list && data.earningsLedger.size() <= 50 &&
+        data.activeShift is map &&
+        data.schedule is list && data.schedule.size() <= 50 &&
+        data.settings is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'bookingCode',
+          'familyUid',
+          'patientName',
+          'patientAge',
+          'patientInitials',
+          'familyContact',
+          'nurseName',
+          'neighborhood',
+          'address',
+          'dateLabel',
+          'isoDate',
+          'timeRange',
+          'hours',
+          'ratePerHour',
+          'totalPayout',
+          'careNotes',
+          'careChecklist',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingCode',
+          'familyUid',
+          'nurseUid',
+          'patientName',
+          'patientAge',
+          'patientInitials',
+          'patientAvatarUrl',
+          'familyContact',
+          'nurseName',
+          'neighborhood',
+          'address',
+          'dateLabel',
+          'isoDate',
+          'timeRange',
+          'hours',
+          'ratePerHour',
+          'totalPayout',
+          'careNotes',
+          'careChecklist',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isNonEmptyString(data.bookingCode, 32) &&
+        isNonEmptyString(data.familyUid, 128) &&
+        (!('nurseUid' in data) || isNonEmptyString(data.nurseUid, 128)) &&
+        isNonEmptyString(data.patientName, 100) &&
+        data.patientAge is number && data.patientAge >= 50 && data.patientAge <= 120 &&
+        isNonEmptyString(data.patientInitials, 4) &&
+        (!('patientAvatarUrl' in data) || (data.patientAvatarUrl is string && data.patientAvatarUrl.size() <= 1000)) &&
+        isNonEmptyString(data.familyContact, 100) &&
+        isNonEmptyString(data.nurseName, 100) &&
+        isNonEmptyString(data.neighborhood, 120) &&
+        isNonEmptyString(data.address, 240) &&
+        isNonEmptyString(data.dateLabel, 64) &&
+        isNonEmptyString(data.isoDate, 32) &&
+        isNonEmptyString(data.timeRange, 64) &&
+        data.hours is number && data.hours >= 1 && data.hours <= 24 &&
+        data.ratePerHour is number && data.ratePerHour >= 100 && data.ratePerHour <= 20000 &&
+        data.totalPayout is number && data.totalPayout >= 100 &&
+        data.careNotes is string && data.careNotes.size() <= 1000 &&
+        data.careChecklist is list && data.careChecklist.size() >= 1 && data.careChecklist.size() <= 20 && data.careChecklist[0] is string &&
+        (data.status == 'pending' || data.status == 'accepted' || data.status == 'declined') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCareReport(data) {
+      return data.keys().hasAll([
+          'patientId',
+          'patientName',
+          'familyContact',
+          'nurseUid',
+          'nurseName',
+          'shiftDate',
+          'timeRange',
+          'bloodPressure',
+          'heartRate',
+          'temperature',
+          'bloodGlucose',
+          'moodAndAppetite',
+          'medicationsGiven',
+          'mobilityCompleted',
+          'summaryNotes',
+          'submittedAt',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'patientId',
+          'patientName',
+          'familyContact',
+          'familyUid',
+          'nurseUid',
+          'nurseName',
+          'shiftDate',
+          'timeRange',
+          'bloodPressure',
+          'heartRate',
+          'temperature',
+          'bloodGlucose',
+          'moodAndAppetite',
+          'medicationsGiven',
+          'mobilityCompleted',
+          'summaryNotes',
+          'submittedAt',
+          'createdAt'
+        ]) &&
+        isNonEmptyString(data.patientId, 128) &&
+        isNonEmptyString(data.patientName, 100) &&
+        isNonEmptyString(data.familyContact, 100) &&
+        (!('familyUid' in data) || isNonEmptyString(data.familyUid, 128)) &&
+        data.nurseUid == request.auth.uid &&
+        isNonEmptyString(data.nurseName, 100) &&
+        isNonEmptyString(data.shiftDate, 64) &&
+        isNonEmptyString(data.timeRange, 64) &&
+        isNonEmptyString(data.bloodPressure, 32) &&
+        isNonEmptyString(data.heartRate, 16) &&
+        isNonEmptyString(data.temperature, 24) &&
+        isNonEmptyString(data.bloodGlucose, 32) &&
+        isNonEmptyString(data.moodAndAppetite, 200) &&
+        data.medicationsGiven is bool &&
+        data.mobilityCompleted is bool &&
+        isNonEmptyString(data.summaryNotes, 1500) &&
+        isNonEmptyString(data.submittedAt, 64) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidThread(data) {
+      return data.keys().hasAll([
+          'familyUid',
+          'familyName',
+          'nurseName',
+          'patientName',
+          'neighborhood',
+          'initials',
+          'unreadForNurse',
+          'unreadForFamily',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'familyUid',
+          'nurseUid',
+          'familyName',
+          'nurseName',
+          'patientName',
+          'neighborhood',
+          'initials',
+          'unreadForNurse',
+          'unreadForFamily',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isNonEmptyString(data.familyUid, 128) &&
+        (!('nurseUid' in data) || isNonEmptyString(data.nurseUid, 128)) &&
+        isNonEmptyString(data.familyName, 100) &&
+        isNonEmptyString(data.nurseName, 100) &&
+        isNonEmptyString(data.patientName, 100) &&
+        isNonEmptyString(data.neighborhood, 120) &&
+        isNonEmptyString(data.initials, 4) &&
+        data.unreadForNurse is number && data.unreadForNurse >= 0 &&
+        data.unreadForFamily is number && data.unreadForFamily >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMessageEntry(data) {
+      return data.keys().hasAll(['senderUid', 'sender', 'text', 'timestamp', 'createdAt']) &&
+        data.keys().hasOnly(['senderUid', 'sender', 'text', 'timestamp', 'createdAt']) &&
+        data.senderUid == request.auth.uid &&
+        (data.sender == 'nurse' || data.sender == 'family') &&
+        isNonEmptyString(data.text, 1000) &&
+        isNonEmptyString(data.timestamp, 64) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'familyUid',
+          'familyName',
+          'patientName',
+          'nurseName',
+          'neighborhood',
+          'dateLabel',
+          'rating',
+          'comment',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'familyUid',
+          'familyName',
+          'patientName',
+          'nurseName',
+          'neighborhood',
+          'dateLabel',
+          'rating',
+          'comment',
+          'reply',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isNonEmptyString(data.familyUid, 128) &&
+        isNonEmptyString(data.familyName, 100) &&
+        isNonEmptyString(data.patientName, 100) &&
+        isNonEmptyString(data.nurseName, 100) &&
+        isNonEmptyString(data.neighborhood, 120) &&
+        isNonEmptyString(data.dateLabel, 64) &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 1000 &&
+        (!('reply' in data) || isNonEmptyString(data.reply, 1000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. Private User Portal Profiles (Owner-only PII isolation)
+    match /users/{userId}/portals/{portalRole} {
+      allow get: if isVerifiedUser() && isValidId(userId) &&
+        (portalRole == 'nurse' || portalRole == 'family') &&
+        request.auth.uid == userId;
+      allow list: if isVerifiedUser() && request.auth.uid == userId;
+      allow create: if isVerifiedUser() && isValidId(userId) &&
+        (portalRole == 'nurse' || portalRole == 'family') &&
+        request.auth.uid == userId &&
+        isValidPortalProfile(incoming(), userId, portalRole) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) &&
+        (portalRole == 'nurse' || portalRole == 'family') &&
+        request.auth.uid == userId &&
+        isValidPortalProfile(incoming(), userId, portalRole) &&
+        incoming().uid == existing().uid &&
+        incoming().role == existing().role &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'initials',
+          'avatarUrl',
+          'location',
+          'qualification',
+          'licenseNumber',
+          'hourlyRate',
+          'title',
+          'phone',
+          'bio',
+          'familyContext',
+          'updatedAt'
+        ]);
+    }
+
+    // 2. Nurse Directory (Non-PII listing)
+    match /nurseDirectory/{nurseId} {
+      allow get: if isVerifiedUser() && isValidId(nurseId);
+      allow list: if isVerifiedUser();
+      allow create: if isVerifiedUser() && isValidId(nurseId) &&
+        nurseId == request.auth.uid &&
+        isValidNurseListing(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(nurseId) &&
+        isValidNurseListing(incoming()) &&
+        existing().ownerUid == request.auth.uid &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'initials',
+          'avatarUrl',
+          'location',
+          'qualification',
+          'hourlyRate',
+          'serviceAreas',
+          'specialties',
+          'available',
+          'updatedAt'
+        ]);
+    }
+
+    // 3. Nurse Operational State (Owner-only)
+    match /nurseStates/{nurseId} {
+      allow get: if isVerifiedUser() && isValidId(nurseId) &&
+        request.auth.uid == nurseId && isRegisteredNurse();
+      allow create: if isVerifiedUser() && isValidId(nurseId) &&
+        request.auth.uid == nurseId && isRegisteredNurse() &&
+        isValidNurseState(incoming(), nurseId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(nurseId) &&
+        request.auth.uid == nurseId && isRegisteredNurse() &&
+        isValidNurseState(incoming(), nurseId) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'isNurseAvailable',
+          'totalEarnings',
+          'payoutAccountBalance',
+          'weeklyDays',
+          'earningsLedger',
+          'activeShift',
+          'schedule',
+          'settings',
+          'updatedAt'
+        ]);
+    }
+
+    // 4. Booking Requests (Family creates/cancels pending; Registered nurse accepts/declines)
+    match /bookings/{bookingId} {
+      allow get: if isVerifiedUser() && isValidId(bookingId) &&
+        (existing().familyUid == request.auth.uid || existing().nurseUid == request.auth.uid || isRegisteredNurse());
+      allow list: if isVerifiedUser() &&
+        (resource.data.familyUid == request.auth.uid || resource.data.nurseUid == request.auth.uid || isRegisteredNurse());
+      allow create: if isVerifiedUser() && isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().familyUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        isRegisteredNurse() &&
+        existing().status == 'pending' &&
+        (incoming().status == 'accepted' || incoming().status == 'declined') &&
+        incoming().familyUid == existing().familyUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'nurseUid', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(bookingId) &&
+        existing().familyUid == request.auth.uid &&
+        existing().status == 'pending';
+    }
+
+    // 5. Clinical Care Reports
+    match /careReports/{reportId} {
+      allow get: if isVerifiedUser() && isValidId(reportId) &&
+        (existing().nurseUid == request.auth.uid || existing().familyUid == request.auth.uid || isRegisteredNurse());
+      allow list: if isVerifiedUser() &&
+        (resource.data.nurseUid == request.auth.uid || resource.data.familyUid == request.auth.uid || isRegisteredNurse());
+      allow create: if isVerifiedUser() && isValidId(reportId) &&
+        isRegisteredNurse() &&
+        isValidCareReport(incoming()) &&
+        incoming().createdAt == request.time;
+    }
+
+    // 6. Message Threads & Subcollection Entries (Master Gate)
+    match /messages/{threadId} {
+      allow get: if isVerifiedUser() && isValidId(threadId) &&
+        (existing().familyUid == request.auth.uid || existing().nurseUid == request.auth.uid || isRegisteredNurse());
+      allow list: if isVerifiedUser() &&
+        (resource.data.familyUid == request.auth.uid || resource.data.nurseUid == request.auth.uid || isRegisteredNurse());
+      allow create: if isVerifiedUser() && isValidId(threadId) &&
+        isValidThread(incoming()) &&
+        (incoming().familyUid == request.auth.uid || (isRegisteredNurse() && incoming().nurseUid == request.auth.uid)) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(threadId) &&
+        isValidThread(incoming()) &&
+        (existing().familyUid == request.auth.uid || existing().nurseUid == request.auth.uid || isRegisteredNurse()) &&
+        incoming().familyUid == existing().familyUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'unreadForNurse',
+          'unreadForFamily',
+          'updatedAt'
+        ]);
+
+      match /entries/{entryId} {
+        allow get: if isVerifiedUser() && isValidId(threadId) && isValidId(entryId) &&
+          (
+            get(/databases/$(database)/documents/messages/$(threadId)).data.familyUid == request.auth.uid ||
+            get(/databases/$(database)/documents/messages/$(threadId)).data.nurseUid == request.auth.uid ||
+            isRegisteredNurse()
+          );
+        allow list: if isVerifiedUser() && isValidId(threadId) &&
+          (
+            get(/databases/$(database)/documents/messages/$(threadId)).data.familyUid == request.auth.uid ||
+            get(/databases/$(database)/documents/messages/$(threadId)).data.nurseUid == request.auth.uid ||
+            isRegisteredNurse()
+          );
+        allow create: if isVerifiedUser() && isValidId(threadId) && isValidId(entryId) &&
+          isValidMessageEntry(incoming()) &&
+          incoming().createdAt == request.time &&
+          (
+            (incoming().sender == 'family' && get(/databases/$(database)/documents/messages/$(threadId)).data.familyUid == request.auth.uid) ||
+            (incoming().sender == 'nurse' && isRegisteredNurse())
+          );
+      }
+    }
+
+    // 7. Care Reviews (Family creates; Registered Nurse replies)
+    match /reviews/{reviewId} {
+      allow get: if isVerifiedUser() && isValidId(reviewId);
+      allow list: if isVerifiedUser();
+      allow create: if isVerifiedUser() && isValidId(reviewId) &&
+        isValidReview(incoming()) &&
+        incoming().familyUid == request.auth.uid &&
+        !('reply' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(reviewId) &&
+        isRegisteredNurse() &&
+        isValidReview(incoming()) &&
+        incoming().familyUid == existing().familyUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['reply', 'updatedAt']);
+    }
+  }
+}

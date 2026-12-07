@@ -71,6 +71,10 @@ export interface GoogleAuthPayload {
   address?: string;
   primaryCondition?: string;
   phone?: string;
+  restoredProfile?: AuthUser & {
+    licenseNumber?: string;
+    hourlyRate?: number;
+  };
 }
 
 export async function checkUsernameAvailableApi(username: string): Promise<{ available: boolean }> {
@@ -199,7 +203,10 @@ export async function createBookingRequestApi(payload: {
   careNotes: string;
   careChecklist: string[];
 }) {
-  return apiFetch<{ requests: PortalStateResponse['requests'] }>('/api/bookings', {
+  return apiFetch<{
+    booking?: PortalStateResponse['requests'][number];
+    requests: PortalStateResponse['requests'];
+  }>('/api/bookings', {
     method: 'POST',
     body: JSON.stringify(payload),
   });

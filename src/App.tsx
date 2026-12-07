@@ -59,6 +59,20 @@ import { ReviewsView } from './components/ReviewsView';
 import { ScheduleView } from './components/ScheduleView';
 import { SettingsView } from './components/SettingsView';
 import { initAuth, logoutFirebase } from './firebaseAuth';
+import {
+  loadFirestorePortalOverlay,
+  persistCancelBooking,
+  persistCareReport,
+  persistCreateBooking,
+  persistCreateReview,
+  persistFamilyProfileUpdate,
+  persistMarkThreadRead,
+  persistNurseProfileUpdate,
+  persistNurseStateFields,
+  persistReplyReview,
+  persistRespondBooking,
+  persistSendMessage,
+} from './firestoreDb';
 import type {
   AuthUser,
   CareReport,
@@ -108,7 +122,8 @@ export default function App() {
     setLoadingState(true);
     setLoadError(null);
     try {
-      const data = await fetchPortalState();
+      const serverData = await fetchPortalState();
+      const data = await loadFirestorePortalOverlay(serverData);
       setPortalState(data);
       setAuthUser(data.user);
     } catch (err) {
@@ -197,6 +212,7 @@ export default function App() {
     setPortalState((prev) =>
       prev ? { ...prev, isNurseAvailable: res.isNurseAvailable } : prev
     );
+    await persistNurseStateFields({ isNurseAvailable: res.isNurseAvailable });
   }
 
   async function handleRespondRequest(id: string, status: RequestStatus) {
@@ -214,21 +230,31 @@ export default function App() {
           }
         : prev
     );
+    await persistRespondBooking(id, status, {
+      schedule: res.schedule,
+      totalEarnings: res.totalEarnings,
+      payoutAccountBalance: res.payoutAccountBalance,
+      weeklyDays: res.weeklyDays,
+      earningsLedger: res.earningsLedger,
+    });
   }
 
   async function handleUpdateNurseProfile(profile: NurseProfile) {
     const res = await updateNurseProfileApi(profile);
     setPortalState((prev) => (prev ? { ...prev, nurseProfile: res.nurseProfile } : prev));
+    await persistNurseProfileUpdate(res.nurseProfile);
   }
 
   async function handleUpdateNurseSettings(settings: NurseSettings) {
     const res = await updateNurseSettingsApi(settings);
     setPortalState((prev) => (prev ? { ...prev, settings: res.settings } : prev));
+    await persistNurseStateFields({ settings: res.settings });
   }
 
   async function handleToggleShiftTask(taskId: string) {
     const res = await toggleShiftTaskApi(taskId);
     setPortalState((prev) => (prev ? { ...prev, activeShift: res.activeShift } : prev));
+    await persistNurseStateFields({ activeShift: res.activeShift });
   }
 
   async function handleToggleClockIn() {
@@ -245,11 +271,19 @@ export default function App() {
           }
         : prev
     );
+    await persistNurseStateFields({
+      activeShift: res.activeShift,
+      totalEarnings: res.totalEarnings,
+      payoutAccountBalance: res.payoutAccountBalance,
+      weeklyDays: res.weeklyDays,
+      earningsLedger: res.earningsLedger,
+    });
   }
 
   async function handleAddShiftTask(label: string, scheduledTime: string) {
     const res = await addShiftTaskApi(label, scheduledTime);
     setPortalState((prev) => (prev ? { ...prev, activeShift: res.activeShift } : prev));
+    await persistNurseStateFields({ activeShift: res.activeShift });
   }
 
   async function handleSubmitCareReport(report: Omit<CareReport, 'id' | 'submittedAt'>) {
@@ -257,11 +291,15 @@ export default function App() {
     setPortalState((prev) =>
       prev ? { ...prev, reports: res.reports, patients: res.patients } : prev
     );
+    if (res.reports[0]) {
+      await persistCareReport(res.reports[0]);
+    }
   }
 
   async function handleReplyReview(id: string, reply: string) {
     const res = await replyReviewApi(id, reply);
     setPortalState((prev) => (prev ? { ...prev, reviews: res.reviews } : prev));
+    await persistReplyReview(id, reply);
   }
 
   async function handleResetPortalData() {
@@ -283,11 +321,16 @@ export default function App() {
   }) {
     const res = await createBookingRequestApi(payload);
     setPortalState((prev) => (prev ? { ...prev, requests: res.requests } : prev));
+    const createdBooking = res.booking ?? res.requests[0];
+    if (createdBooking) {
+      await persistCreateBooking(createdBooking);
+    }
   }
 
   async function handleCancelBooking(id: string) {
     const res = await cancelBookingRequestApi(id);
     setPortalState((prev) => (prev ? { ...prev, requests: res.requests } : prev));
+    await persistCancelBooking(id);
   }
 
   async function handleSubmitFamilyReview(payload: {
@@ -297,6 +340,9 @@ export default function App() {
   }) {
     const res = await submitFamilyReviewApi(payload);
     setPortalState((prev) => (prev ? { ...prev, reviews: res.reviews } : prev));
+    if (res.reviews[0]) {
+      await persistCreateReview(res.reviews[0]);
+    }
   }
 
   async function handleUpdateFamilyProfile(payload: {
@@ -312,17 +358,27 @@ export default function App() {
     const res = await updateFamilyProfileApi(payload);
     setAuthUser(res.user);
     setPortalState((prev) => (prev ? { ...prev, user: res.user } : prev));
+    await persistFamilyProfileUpdate(res.user);
   }
 
   // Shared Messaging Handlers
   async function handleSendMessage(threadId: string, text: string) {
     const res = await sendMessageApi(threadId, text);
     setPortalState((prev) => (prev ? { ...prev, threads: res.threads } : prev));
+    const updatedThread = res.threads.find((t) => t.id === threadId);
+    const latestEntry = updatedThread?.messages[updatedThread.messages.length - 1];
+    if (updatedThread && latestEntry && authUser) {
+      await persistSendMessage(updatedThread, latestEntry, authUser.role);
+    }
   }
 
   async function handleMarkThreadRead(threadId: string) {
     const res = await markThreadReadApi(threadId);
     setPortalState((prev) => (prev ? { ...prev, threads: res.threads } : prev));
+    const updatedThread = res.threads.find((t) => t.id === threadId);
+    if (updatedThread) {
+      await persistMarkThreadRead(updatedThread);
+    }
   }
 
   const isNurse = authUser.role === 'nurse';
