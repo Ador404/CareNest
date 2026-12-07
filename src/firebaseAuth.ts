@@ -17,15 +17,21 @@ export const SCOPES = [
 ];
 
 const envConfig = import.meta.env as Record<string, string | undefined>;
+const overriddenProjectId = envConfig.VITE_FIREBASE_PROJECT_ID;
+const resolvedDatabaseId = envConfig.VITE_FIREBASE_FIRESTORE_DATABASE_ID
+  ? envConfig.VITE_FIREBASE_FIRESTORE_DATABASE_ID
+  : overriddenProjectId && overriddenProjectId !== defaultFirebaseConfig.projectId
+    ? '(default)'
+    : defaultFirebaseConfig.firestoreDatabaseId;
+
 export const firebaseConfig = {
   ...defaultFirebaseConfig,
   ...(envConfig.VITE_FIREBASE_API_KEY ? { apiKey: envConfig.VITE_FIREBASE_API_KEY } : {}),
   ...(envConfig.VITE_FIREBASE_AUTH_DOMAIN
     ? { authDomain: envConfig.VITE_FIREBASE_AUTH_DOMAIN }
     : {}),
-  ...(envConfig.VITE_FIREBASE_PROJECT_ID
-    ? { projectId: envConfig.VITE_FIREBASE_PROJECT_ID }
-    : {}),
+  ...(overriddenProjectId ? { projectId: overriddenProjectId } : {}),
+  ...(resolvedDatabaseId ? { firestoreDatabaseId: resolvedDatabaseId } : {}),
   ...(envConfig.VITE_FIREBASE_STORAGE_BUCKET
     ? { storageBucket: envConfig.VITE_FIREBASE_STORAGE_BUCKET }
     : {}),

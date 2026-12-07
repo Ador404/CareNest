@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Activity,
   Calendar,
@@ -58,7 +58,6 @@ import { ProfileView } from './components/ProfileView';
 import { ReviewsView } from './components/ReviewsView';
 import { ScheduleView } from './components/ScheduleView';
 import { SettingsView } from './components/SettingsView';
-import { initAuth, logoutFirebase } from './firebaseAuth';
 import {
   loadFirestorePortalOverlay,
   persistCancelBooking,
@@ -133,13 +132,6 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => {
-    const unsubscribe = initAuth(undefined, () => {
-      // Clear cached Google access token if Firebase session signs out
-    });
-    return () => unsubscribe();
-  }, []);
-
   async function handleAuthenticated(
     user: AuthUser,
     options?: { goToProfile?: boolean }
@@ -157,7 +149,6 @@ export default function App() {
     setAuthUser(null);
     setPortalState(null);
     setMobileMenuOpen(false);
-    void logoutFirebase();
   }
 
   if (!authUser) {

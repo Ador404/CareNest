@@ -6,6 +6,7 @@ import {
   getDocFromServer,
   getDocs,
   getFirestore,
+  initializeFirestore,
   limit,
   orderBy,
   query,
@@ -34,11 +35,28 @@ import type {
   WeeklyBarDay,
 } from './types';
 
-export const db = firebaseConfig.firestoreDatabaseId
-  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-  : getFirestore(app);
+function createFirestoreClient() {
+  const databaseId = firebaseConfig.firestoreDatabaseId || undefined;
+  try {
+    return initializeFirestore(
+      app,
+      { experimentalForceLongPolling: true },
+      databaseId
+    );
+  } catch {
+    return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+  }
+}
+
+export const db = createFirestoreClient();
 
 async function testConnection() {
+  if (!canUseFirestore()) {
+    return;
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
@@ -205,9 +223,9 @@ export async function fetchUserPortalProfileFromFirestore(
         typeof data.verifiedLabel === 'string'
           ? data.verifiedLabel
           : role === 'nurse'
-            ? 'Verified RN · Gmail Verified'
-            : 'Family · Gmail Verified',
-      gmailVerified: Boolean(data.gmailVerified ?? true),
+            ? 'Verified RN'
+            : 'Family Coordinator',
+      gmailVerified: Boolean(data.gmailVerified ?? false),
       avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : undefined,
       initials: typeof data.initials === 'string' ? data.initials : 'CN',
       location: typeof data.location === 'string' ? data.location : undefined,
@@ -258,7 +276,7 @@ export async function saveUserPortalProfileToFirestore(
   const portalPath = `users/${uid}/portals/${portalRole}`;
   const portalRef = doc(db, 'users', uid, 'portals', portalRole);
 
-  const email = clampStr(auth.currentUser.email || user.email, 'member@gmail.com', 160);
+  const email = clampStr(auth.currentUser.email || user.email, 'member@carenest.local', 160);
   const name = clampStr(user.name, 'CareNest Member', 100);
   const initials = sanitizeInitials(user.initials, name);
   const avatarUrl =
@@ -278,10 +296,10 @@ export async function saveUserPortalProfileToFirestore(
         name,
         verifiedLabel: clampStr(
           user.verifiedLabel,
-          portalRole === 'nurse' ? 'Verified RN · Gmail Verified' : 'Family · Gmail Verified',
+          portalRole === 'nurse' ? 'Verified RN' : 'Family Coordinator',
           64
         ),
-        gmailVerified: true,
+        gmailVerified: false,
         initials,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

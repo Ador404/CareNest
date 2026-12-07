@@ -39,27 +39,12 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   return data;
 }
 
-export type GoogleAuthServerResult =
-  | {
-      status: 'authenticated';
-      token: string;
-      user: AuthUser;
-    }
-  | {
-      status: 'needs_registration';
-      verifiedEmail: string;
-      verifiedName: string;
-      verifiedPicture?: string;
-    };
-
-export interface GoogleAuthPayload {
-  googleAccessToken?: string;
-  firebaseIdToken?: string;
+export interface RegisterPayload {
   role: UserRole;
-  mode: 'login' | 'register';
-  username?: string;
-  password?: string;
-  name?: string;
+  username: string;
+  password: string;
+  name: string;
+  email?: string;
   licenseNumber?: string;
   hourlyRate?: number;
   location?: string;
@@ -71,10 +56,6 @@ export interface GoogleAuthPayload {
   address?: string;
   primaryCondition?: string;
   phone?: string;
-  restoredProfile?: AuthUser & {
-    licenseNumber?: string;
-    hourlyRate?: number;
-  };
 }
 
 export async function checkUsernameAvailableApi(username: string): Promise<{ available: boolean }> {
@@ -97,16 +78,14 @@ export async function loginWithUsernamePassword(
   return res;
 }
 
-export async function authenticateWithGoogle(
-  payload: GoogleAuthPayload
-): Promise<GoogleAuthServerResult> {
-  const res = await apiFetch<GoogleAuthServerResult>('/api/auth/google', {
+export async function registerWithUsernamePassword(
+  payload: RegisterPayload
+): Promise<{ token: string; user: AuthUser }> {
+  const res = await apiFetch<{ token: string; user: AuthUser }>('/api/auth/register', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
-  if (res.status === 'authenticated') {
-    setAuthToken(res.token);
-  }
+  setAuthToken(res.token);
   return res;
 }
 

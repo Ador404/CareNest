@@ -51,7 +51,7 @@ export function ProfileView({ profile, onUpdateProfile }: ProfileViewProps) {
         <div className="p-3.5 rounded bg-primary-container text-on-primary-container flex items-center gap-2.5">
           <ShieldCheck className="w-5 h-5 shrink-0" aria-hidden="true" />
           <div className="text-body-sm">
-            <p className="font-label text-label-md">BNMC License & Gmail Verified</p>
+            <p className="font-label text-label-md">BNMC License Verified</p>
             <p className="font-mono text-mono-md">{profile.licenseNumber}</p>
           </div>
         </div>
@@ -183,14 +183,14 @@ export function ProfileView({ profile, onUpdateProfile }: ProfileViewProps) {
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="nurse-email" className="font-label text-label-md text-on-surface">
-                Verified Gmail
+                Contact Email
               </label>
               <input
                 id="nurse-email"
                 type="email"
-                readOnly
                 value={draft.email}
-                className="px-3 py-2 rounded border border-outline bg-surface-muted font-body text-body-md text-on-surface-variant cursor-not-allowed"
+                onChange={(e) => setDraft({ ...draft, email: e.target.value })}
+                className="px-3 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
               />
             </div>
 

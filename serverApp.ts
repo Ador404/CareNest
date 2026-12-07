@@ -808,106 +808,6 @@ function createInitialPortalData() {
 
 let portalData = createInitialPortalData();
 
-interface VerifiedGoogleProfile {
-  email: string;
-  name: string;
-  picture?: string;
-}
-
-async function verifyGoogleAccessToken(accessToken: string): Promise<VerifiedGoogleProfile> {
-  const response = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error('Google access token could not be verified.');
-  }
-
-  const info = (await response.json()) as {
-    email?: string;
-    email_verified?: boolean;
-    name?: string;
-    picture?: string;
-  };
-
-  if (!info.email || info.email_verified === false) {
-    throw new Error('A verified Google / Gmail account is required to access CareNest.');
-  }
-
-  return {
-    email: info.email.trim().toLowerCase(),
-    name: (info.name || info.email.split('@')[0]).trim(),
-    picture: info.picture,
-  };
-}
-
-async function verifyFirebaseGoogleIdToken(idToken: string): Promise<VerifiedGoogleProfile> {
-  if (!FIREBASE_API_KEY) {
-    throw new Error('Google verification service is not configured on the server.');
-  }
-
-  const response = await fetch(
-    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken }),
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error('Google session verification failed. Please verify your Gmail again.');
-  }
-
-  const data = (await response.json()) as {
-    users?: Array<{
-      email?: string;
-      emailVerified?: boolean;
-      displayName?: string;
-      photoUrl?: string;
-      providerUserInfo?: Array<{ providerId?: string }>;
-    }>;
-  };
-
-  const account = data.users?.[0];
-  const hasGoogleProvider = Boolean(
-    account?.providerUserInfo?.some((p) => p.providerId === 'google.com')
-  );
-
-  if (!account?.email || account.emailVerified === false || !hasGoogleProvider) {
-    throw new Error('A verified Google / Gmail account is required to access CareNest.');
-  }
-
-  return {
-    email: account.email.trim().toLowerCase(),
-    name: (account.displayName || account.email.split('@')[0]).trim(),
-    picture: account.photoUrl,
-  };
-}
-
-async function verifyGoogleIdentity(params: {
-  googleAccessToken?: string;
-  firebaseIdToken?: string;
-}): Promise<VerifiedGoogleProfile> {
-  if (params.googleAccessToken) {
-    try {
-      return await verifyGoogleAccessToken(params.googleAccessToken);
-    } catch (err) {
-      if (!params.firebaseIdToken) {
-        throw err;
-      }
-    }
-  }
-
-  if (params.firebaseIdToken) {
-    return verifyFirebaseGoogleIdToken(params.firebaseIdToken);
-  }
-
-  throw new Error('Google authentication could not be verified. Please sign in with Google again.');
-}
-
 function ensureFamilyPortalContext(user: StoredUser) {
   if (user.role !== 'family' || !user.familyContext) return;
   const ctx = user.familyContext;
@@ -957,7 +857,7 @@ function ensureFamilyPortalContext(user: StoredUser) {
         {
           id: `m-${Date.now()}`,
           sender: 'nurse',
-          text: `Welcome to CareNest, ${user.name}! Your Gmail-verified family account is active. Share care notes for ${ctx.patientName} or request a shift anytime.`,
+          text: `Welcome to CareNest, ${user.name}! Your family account is active. Share care notes for ${ctx.patientName} or request a shift anytime.`,
           timestamp: 'Just now',
         },
       ],
@@ -1003,8 +903,8 @@ function registerVerifiedUser(params: {
     email,
     name: displayName,
     role,
-    verifiedLabel: role === 'nurse' ? 'Verified RN · Gmail Verified' : 'Family · Gmail Verified',
-    gmailVerified: true,
+    verifiedLabel: role === 'nurse' ? 'Verified RN' : 'Family Coordinator',
+    gmailVerified: false,
     avatarUrl: params.picture || (role === 'nurse' ? NURSE_AVATAR_URL : undefined),
     initials: makeInitials(displayName),
     passwordSalt: salt,
@@ -1141,7 +1041,7 @@ export function createCareNestApp(): express.Express {
     res.json({ available: true });
   });
 
-  // Username (or Gmail) + Password Sign-In for Both Portals
+  // Username (or Email) + Password Sign-In for Both Portals
   app.post('/api/auth/login', (req, res) => {
     const body = req.body as {
       role?: UserRole;
@@ -1158,7 +1058,7 @@ export function createCareNestApp(): express.Express {
     const identifier = typeof body.identifier === 'string' ? body.identifier.trim().toLowerCase() : '';
     const password = typeof body.password === 'string' ? body.password : '';
     if (!identifier || !password) {
-      res.status(400).json({ error: 'Please enter both your username (or Gmail) and password.' });
+      res.status(400).json({ error: 'Please enter both your username (or email) and password.' });
       return;
     }
 
@@ -1169,7 +1069,7 @@ export function createCareNestApp(): express.Express {
       users.get(userEmailKey(otherRole, identifier));
 
     if (!user || !user.passwordHash || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
-      res.status(401).json({ error: 'Invalid username/Gmail or password.' });
+      res.status(401).json({ error: 'Invalid username/email or password.' });
       return;
     }
 
@@ -1190,14 +1090,12 @@ export function createCareNestApp(): express.Express {
     });
   });
 
-  // Mandatory Gmail/Google Authentication Route (Login + Registration)
-  app.post('/api/auth/google', async (req, res) => {
+  // Direct Registration Route (No Gmail verification required)
+  app.post('/api/auth/register', (req, res) => {
     const body = req.body as {
-      googleAccessToken?: string;
-      firebaseIdToken?: string;
       role?: UserRole;
-      mode?: 'login' | 'register';
       username?: string;
+      email?: string;
       name?: string;
       password?: string;
       licenseNumber?: string;
@@ -1211,103 +1109,11 @@ export function createCareNestApp(): express.Express {
       address?: string;
       primaryCondition?: string;
       phone?: string;
-      restoredProfile?: SanitizedUser & {
-        licenseNumber?: string;
-        hourlyRate?: number;
-      };
     };
 
     const role = body.role;
     if (role !== 'nurse' && role !== 'family') {
       res.status(400).json({ error: 'Please select Nurse or Patient/Family portal.' });
-      return;
-    }
-
-    const googleAccessToken =
-      typeof body.googleAccessToken === 'string' && body.googleAccessToken.trim()
-        ? body.googleAccessToken.trim()
-        : undefined;
-    const firebaseIdToken =
-      typeof body.firebaseIdToken === 'string' && body.firebaseIdToken.trim()
-        ? body.firebaseIdToken.trim()
-        : undefined;
-
-    if (!googleAccessToken && !firebaseIdToken) {
-      res.status(400).json({
-        error: 'Gmail authentication via Google Sign-In is required.',
-      });
-      return;
-    }
-
-    let googleProfile: VerifiedGoogleProfile;
-    try {
-      googleProfile = await verifyGoogleIdentity({ googleAccessToken, firebaseIdToken });
-    } catch (err) {
-      res.status(401).json({
-        error: err instanceof Error ? err.message : 'Unable to verify Google account.',
-      });
-      return;
-    }
-
-    const existing = users.get(userEmailKey(role, googleProfile.email));
-    if (existing) {
-      const token = signToken(existing);
-      res.json({
-        status: 'authenticated',
-        token,
-        user: sanitizeUser(existing),
-      });
-      return;
-    }
-
-    if (
-      body.mode === 'login' &&
-      body.restoredProfile &&
-      body.restoredProfile.role === role &&
-      typeof body.restoredProfile.email === 'string' &&
-      body.restoredProfile.email.trim().toLowerCase() === googleProfile.email
-    ) {
-      const restored = restoreUserFromTokenProfile({
-        id: body.restoredProfile.id || `user-${role}-${crypto.randomUUID()}`,
-        username: body.restoredProfile.username || googleProfile.email.split('@')[0],
-        email: googleProfile.email,
-        name: body.restoredProfile.name || googleProfile.name,
-        role,
-        verifiedLabel:
-          body.restoredProfile.verifiedLabel ||
-          (role === 'nurse' ? 'Verified RN · Gmail Verified' : 'Family · Gmail Verified'),
-        gmailVerified: true,
-        avatarUrl: body.restoredProfile.avatarUrl || googleProfile.picture,
-        initials: body.restoredProfile.initials || makeInitials(googleProfile.name),
-        location: body.restoredProfile.location,
-        qualification: body.restoredProfile.qualification,
-        familyContext: body.restoredProfile.familyContext,
-      });
-      if (role === 'nurse' && restored.nurseMeta) {
-        if (body.restoredProfile.licenseNumber) {
-          restored.nurseMeta.licenseNumber = body.restoredProfile.licenseNumber;
-        }
-        if (typeof body.restoredProfile.hourlyRate === 'number') {
-          restored.nurseMeta.hourlyRate = body.restoredProfile.hourlyRate;
-        }
-      }
-      saveUsersToDisk();
-      const token = signToken(restored);
-      res.json({
-        status: 'authenticated',
-        token,
-        user: sanitizeUser(restored),
-      });
-      return;
-    }
-
-    if (body.mode === 'login') {
-      res.json({
-        status: 'needs_registration',
-        verifiedEmail: googleProfile.email,
-        verifiedName: googleProfile.name,
-        verifiedPicture: googleProfile.picture,
-      });
       return;
     }
 
@@ -1335,6 +1141,26 @@ export function createCareNestApp(): express.Express {
       res.status(400).json({
         error:
           'Password must be at least 8 characters and include at least one uppercase letter, one lowercase letter, and one number.',
+      });
+      return;
+    }
+
+    const fullName = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!fullName) {
+      res.status(400).json({ error: 'Please enter your full name.' });
+      return;
+    }
+
+    const rawEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      res.status(400).json({ error: 'Please enter a valid email address or leave it blank.' });
+      return;
+    }
+    const email = rawEmail || `${username.toLowerCase()}@carenest.local`;
+
+    if (users.has(userEmailKey(role, email))) {
+      res.status(409).json({
+        error: 'An account with this email already exists for this portal. Please sign in instead.',
       });
       return;
     }
@@ -1376,9 +1202,8 @@ export function createCareNestApp(): express.Express {
     const created = registerVerifiedUser({
       role,
       username,
-      email: googleProfile.email,
-      name: body.name?.trim() || googleProfile.name,
-      picture: googleProfile.picture,
+      email,
+      name: fullName,
       password,
       licenseNumber: body.licenseNumber,
       hourlyRate: body.hourlyRate,
@@ -1395,7 +1220,6 @@ export function createCareNestApp(): express.Express {
 
     const token = signToken(created);
     res.status(201).json({
-      status: 'authenticated',
       token,
       user: sanitizeUser(created),
     });
