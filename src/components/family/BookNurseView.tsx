@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { CheckCircle2, MapPin, ShieldCheck, Star } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, MapPin, Search, ShieldCheck, Star, X } from 'lucide-react';
 import type { AuthUser, FamilyNavSection, NurseDirectoryItem } from '../../types';
 import { formatBDT } from '../../utils/currency';
 import { Avatar } from '../Avatar';
@@ -7,6 +7,7 @@ import { Avatar } from '../Avatar';
 interface BookNurseViewProps {
   user: AuthUser;
   nurses: NurseDirectoryItem[];
+  initialNurseId?: string;
   onCreateBooking: (payload: {
     nurseId: string;
     dateLabel: string;
@@ -24,10 +25,31 @@ interface BookNurseViewProps {
 export function BookNurseView({
   user,
   nurses,
+  initialNurseId,
   onCreateBooking,
   onNavigate,
 }: BookNurseViewProps) {
-  const [selectedNurseId, setSelectedNurseId] = useState(nurses[0]?.id ?? 'nurse-farhana');
+  const [selectedNurseId, setSelectedNurseId] = useState(
+    initialNurseId || nurses[0]?.id || 'nurse-farhana'
+  );
+  const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (initialNurseId && nurses.some((n) => n.id === initialNurseId)) {
+      setSelectedNurseId(initialNurseId);
+    }
+  }, [initialNurseId, nurses]);
+
+  const filteredNurses = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return nurses;
+    return nurses.filter(
+      (nurse) =>
+        nurse.name.toLowerCase().includes(q) ||
+        nurse.location.toLowerCase().includes(q) ||
+        nurse.serviceAreas.some((area) => area.toLowerCase().includes(q))
+    );
+  }, [nurses, searchQuery]);
   const [dateInput, setDateInput] = useState('2026-12-13');
   const [startTime, setStartTime] = useState('09:00 AM');
   const [hours, setHours] = useState(6);
@@ -97,17 +119,61 @@ export function BookNurseView({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left 7 cols: Verified Nurse Directory */}
       <section className="lg:col-span-7 bg-surface border border-outline-variant rounded-lg p-6 flex flex-col gap-5">
-        <div>
-          <h2 className="font-headline text-headline-sm text-on-surface">
-            Verified CareNest Nurses
-          </h2>
-          <p className="font-body text-body-sm text-on-surface-variant">
-            Select a licensed Registered Nurse matched to your neighborhood and care needs.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="font-headline text-headline-sm text-on-surface">
+              Verified CareNest Nurses
+            </h2>
+            <p className="font-body text-body-sm text-on-surface-variant">
+              Search by nurse name or place to find licensed Registered Nurses in your area.
+            </p>
+          </div>
+          <span className="font-label text-label-sm px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container self-start shrink-0 tabular-nums">
+            {filteredNurses.length} {filteredNurses.length === 1 ? 'nurse' : 'nurses'}
+          </span>
+        </div>
+
+        <div className="relative">
+          <Search
+            className="w-4 h-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by nurse name or place (e.g., Farhana, Gulshan, Uttara)..."
+            aria-label="Search nurses by name or place"
+            className="w-full pl-10 pr-10 py-2.5 rounded-lg border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         <div className="flex flex-col gap-4">
-          {nurses.map((nurse) => {
+          {filteredNurses.length === 0 ? (
+            <div className="p-6 rounded-lg border border-outline-variant bg-surface-subtle text-center flex flex-col items-center gap-2">
+              <p className="font-title text-title-md text-on-surface">
+                No nurses matched &ldquo;{searchQuery.trim()}&rdquo;
+              </p>
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="px-4 py-1.5 rounded border border-outline text-on-surface font-label text-label-md hover:bg-surface-muted"
+              >
+                Show All Nurses
+              </button>
+            </div>
+          ) : (
+            filteredNurses.map((nurse) => {
             const isSelected = nurse.id === selectedNurseId;
             return (
               <article
@@ -186,7 +252,8 @@ export function BookNurseView({
                 </div>
               </article>
             );
-          })}
+          })
+          )}
         </div>
       </section>
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ShieldCheck, CheckCircle2, MapPin, GraduationCap } from 'lucide-react';
+import { ShieldCheck, CheckCircle2, MapPin, GraduationCap, Plus, X } from 'lucide-react';
 import { NURSE_LOCATIONS, NURSE_QUALIFICATIONS } from '../constants/nurseOptions';
 import type { NurseProfile } from '../types';
 import { formatBDT } from '../utils/currency';
@@ -12,6 +12,7 @@ interface ProfileViewProps {
 
 export function ProfileView({ profile, onUpdateProfile }: ProfileViewProps) {
   const [draft, setDraft] = useState<NurseProfile>(profile);
+  const [newAreaInput, setNewAreaInput] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
 
   const initials = profile.name
@@ -155,6 +156,8 @@ export function ProfileView({ profile, onUpdateProfile }: ProfileViewProps) {
                 onChange={(e) => setDraft({ ...draft, location: e.target.value })}
                 className="px-3 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
               >
+                {!NURSE_LOCATIONS.includes(draft.location as (typeof NURSE_LOCATIONS)[number]) &&
+                  draft.location && <option value={draft.location}>{draft.location}</option>}
                 {NURSE_LOCATIONS.map((loc) => (
                   <option key={loc} value={loc}>
                     {loc}
@@ -206,6 +209,92 @@ export function ProfileView({ profile, onUpdateProfile }: ProfileViewProps) {
                 className="px-3 py-2 rounded border border-outline bg-surface-subtle font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary tabular-nums"
               />
             </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="prof-add-area" className="font-label text-label-md text-on-surface">
+              Service Areas Covered (Dhaka)
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select
+                id="prof-add-area"
+                value=""
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val && !draft.serviceAreas.includes(val)) {
+                    setDraft({ ...draft, serviceAreas: [...draft.serviceAreas, val] });
+                  }
+                }}
+                className="px-3 py-2 rounded border border-outline bg-surface-subtle font-body text-body-sm text-on-surface focus:outline-none focus:border-primary"
+              >
+                <option value="">+ Add Dhaka area from list...</option>
+                {NURSE_LOCATIONS.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={newAreaInput}
+                  onChange={(e) => setNewAreaInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const trimmed = newAreaInput.trim();
+                      if (trimmed && !draft.serviceAreas.includes(trimmed)) {
+                        setDraft({ ...draft, serviceAreas: [...draft.serviceAreas, trimmed] });
+                        setNewAreaInput('');
+                      }
+                    }
+                  }}
+                  placeholder="Or type custom Dhaka area..."
+                  className="flex-1 min-w-0 px-3 py-2 rounded border border-outline bg-surface-subtle font-body text-body-sm text-on-surface focus:outline-none focus:border-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const trimmed = newAreaInput.trim();
+                    if (trimmed && !draft.serviceAreas.includes(trimmed)) {
+                      setDraft({ ...draft, serviceAreas: [...draft.serviceAreas, trimmed] });
+                      setNewAreaInput('');
+                    }
+                  }}
+                  aria-label="Add service area"
+                  className="px-2.5 py-2 rounded border border-outline text-on-surface hover:bg-surface-muted inline-flex items-center justify-center shrink-0"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            {draft.serviceAreas.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {draft.serviceAreas.map((area) => (
+                  <span
+                    key={area}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm"
+                  >
+                    <span>{area}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          serviceAreas: draft.serviceAreas.filter((item) => item !== area),
+                        })
+                      }
+                      aria-label={`Remove ${area}`}
+                      className="hover:opacity-75"
+                    >
+                      <X className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">

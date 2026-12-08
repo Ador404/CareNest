@@ -115,6 +115,7 @@ export default function App() {
 
   const [nurseSection, setNurseSection] = useState<NavSection>('dashboard');
   const [familySection, setFamilySection] = useState<FamilyNavSection>('family-dashboard');
+  const [selectedBookNurseId, setSelectedBookNurseId] = useState<string | undefined>(undefined);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const loadPortal = useCallback(async () => {
@@ -778,6 +779,7 @@ export default function App() {
                 <BookNurseView
                   user={authUser}
                   nurses={portalState.nurseDirectory}
+                  initialNurseId={selectedBookNurseId}
                   onCreateBooking={handleCreateBooking}
                   onNavigate={setFamilySection}
                 />
@@ -812,6 +814,11 @@ export default function App() {
               {familySection === 'family-profile' && (
                 <FamilyProfileView
                   user={authUser}
+                  nurses={portalState.nurseDirectory}
+                  onSelectNurseForBooking={(nurseId) => {
+                    setSelectedBookNurseId(nurseId);
+                    setFamilySection('book-nurse');
+                  }}
                   onUpdateProfile={handleUpdateFamilyProfile}
                 />
               )}

@@ -48,6 +48,7 @@ export interface RegisterPayload {
   licenseNumber?: string;
   hourlyRate?: number;
   location?: string;
+  serviceAreas?: string[];
   qualification?: string;
   patientName?: string;
   patientAge?: number;

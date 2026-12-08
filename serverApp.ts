@@ -35,6 +35,7 @@ export interface StoredUser {
     licenseNumber: string;
     hourlyRate: number;
     location: string;
+    serviceAreas?: string[];
     qualification: string;
   };
 }
@@ -296,7 +297,7 @@ function createInitialPortalData() {
         hourlyRate: 450,
         rating: 4.8,
         reviewCount: 78,
-        serviceAreas: ['Banani', 'Gulshan 1', 'Uttara (Sectors 1–7)'],
+        serviceAreas: ['Banani', 'Banani DOHS', 'Gulshan 1', 'Uttara (Sectors 1–7)'],
         specialties: ['Post-Op Recovery', 'Wound Dressing', 'Physiotherapy Assist'],
         languages: ['English', 'Bengali'],
         available: true,
@@ -314,8 +315,98 @@ function createInitialPortalData() {
         hourlyRate: 550,
         rating: 4.9,
         reviewCount: 142,
-        serviceAreas: ['Dhanmondi', 'Baridhara', 'Gulshan 2'],
+        serviceAreas: ['Dhanmondi', 'Lalmatia', 'Panthapath', 'Baridhara', 'Gulshan 2'],
         specialties: ['Cardiac Rehab', 'Insulin Therapy', 'ICU Step-Down'],
+        languages: ['English', 'Bengali'],
+        available: true,
+      },
+      {
+        id: 'nurse-tahmina',
+        name: 'Tahmina Akter, RN',
+        initials: 'TA',
+        avatarUrl: undefined as string | undefined,
+        verifiedLabel: 'Verified RN',
+        licenseNumber: 'BNMC-RN-53108',
+        location: 'Uttara (Sectors 1–7)',
+        qualification: 'Registered Nurse (RN) — Geriatric & Palliative Care',
+        yearsExperience: 6,
+        hourlyRate: 480,
+        rating: 4.9,
+        reviewCount: 64,
+        serviceAreas: ['Uttara (Sectors 1–7)', 'Uttara (Sectors 9–14)', 'Bashundhara R/A'],
+        specialties: ['Geriatric Mobility', 'Dementia Support', 'Diabetes Care'],
+        languages: ['English', 'Bengali'],
+        available: true,
+      },
+      {
+        id: 'nurse-rafiqul',
+        name: 'Rafiqul Islam, RN',
+        initials: 'RI',
+        avatarUrl: undefined as string | undefined,
+        verifiedLabel: 'Verified RN',
+        licenseNumber: 'BNMC-RN-49821',
+        location: 'Mirpur DOHS',
+        qualification: 'Registered Nurse (RN) — Critical Care & ICU Certified',
+        yearsExperience: 8,
+        hourlyRate: 520,
+        rating: 4.8,
+        reviewCount: 91,
+        serviceAreas: ['Mirpur DOHS', 'Mohammadpur', 'Mohakhali DOHS', 'Lalmatia'],
+        specialties: ['Stroke Rehab', 'Respiratory Care', 'Oxygen Monitoring'],
+        languages: ['English', 'Bengali'],
+        available: true,
+      },
+      {
+        id: 'nurse-sadia',
+        name: 'Sadia Afrin, RN',
+        initials: 'SA',
+        avatarUrl: undefined as string | undefined,
+        verifiedLabel: 'Verified RN',
+        licenseNumber: 'BNMC-RN-55210',
+        location: 'Bashundhara R/A',
+        qualification: 'B.Sc. in Nursing (Post-Basic, BNMC Registered)',
+        yearsExperience: 5,
+        hourlyRate: 470,
+        rating: 4.9,
+        reviewCount: 53,
+        serviceAreas: ['Bashundhara R/A', 'Baridhara DOHS', 'Baridhara', 'Badda'],
+        specialties: ['Post-Surgical Care', 'IV Therapy', 'Daily Vitals'],
+        languages: ['English', 'Bengali'],
+        available: true,
+      },
+      {
+        id: 'nurse-kamrul',
+        name: 'Kamrul Alam, RN',
+        initials: 'KA',
+        avatarUrl: undefined as string | undefined,
+        verifiedLabel: 'Verified RN',
+        licenseNumber: 'BNMC-RN-46703',
+        location: 'Motijheel',
+        qualification: 'Registered Nurse (RN) — Diabetes & Cardiac Rehabilitation',
+        yearsExperience: 7,
+        hourlyRate: 490,
+        rating: 4.7,
+        reviewCount: 86,
+        serviceAreas: ['Motijheel', 'Panthapath', 'Dhanmondi', 'Niketan'],
+        specialties: ['Cardiac Monitoring', 'Insulin Management', 'Medication Setup'],
+        languages: ['English', 'Bengali'],
+        available: true,
+      },
+      {
+        id: 'nurse-sharmin',
+        name: 'Sharmin Sultana, RN',
+        initials: 'SS',
+        avatarUrl: undefined as string | undefined,
+        verifiedLabel: 'Verified RN',
+        licenseNumber: 'BNMC-RN-54489',
+        location: 'Niketan',
+        qualification: 'Diploma in Nursing Science & Midwifery (BNMC Registered)',
+        yearsExperience: 6,
+        hourlyRate: 450,
+        rating: 4.8,
+        reviewCount: 72,
+        serviceAreas: ['Niketan', 'Gulshan 1', 'Mohakhali DOHS', 'Badda', 'Banani DOHS'],
+        specialties: ['Elder Companion Care', 'Hypertension', 'Palliative Support'],
         languages: ['English', 'Bengali'],
         available: true,
       },
@@ -875,6 +966,7 @@ function registerVerifiedUser(params: {
   licenseNumber?: string;
   hourlyRate?: number;
   location?: string;
+  serviceAreas?: string[];
   qualification?: string;
   patientName?: string;
   patientAge?: number;
@@ -930,6 +1022,16 @@ function registerVerifiedUser(params: {
               `BNMC-RN-${Math.floor(10000 + Math.random() * 89999)}`,
             hourlyRate: Number(params.hourlyRate) || 500,
             location,
+            serviceAreas: Array.from(
+              new Set(
+                [
+                  location,
+                  ...(Array.isArray(params.serviceAreas) ? params.serviceAreas : []),
+                ]
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              )
+            ).slice(0, 20),
             qualification,
           },
         }),
@@ -942,6 +1044,11 @@ function registerVerifiedUser(params: {
   if (role === 'family') {
     ensureFamilyPortalContext(newUser);
   } else if (role === 'nurse' && newUser.nurseMeta) {
+    const combinedAreas =
+      newUser.nurseMeta.serviceAreas && newUser.nurseMeta.serviceAreas.length > 0
+        ? newUser.nurseMeta.serviceAreas
+        : [newUser.nurseMeta.location];
+
     portalData.nurseProfile = {
       ...portalData.nurseProfile,
       name: newUser.name,
@@ -951,9 +1058,7 @@ function registerVerifiedUser(params: {
       hourlyRate: newUser.nurseMeta.hourlyRate,
       location: newUser.nurseMeta.location,
       qualification: newUser.nurseMeta.qualification,
-      serviceAreas: Array.from(
-        new Set([newUser.nurseMeta.location, ...portalData.nurseProfile.serviceAreas])
-      ),
+      serviceAreas: combinedAreas,
     };
 
     portalData.nurseDirectory.unshift({
@@ -969,7 +1074,7 @@ function registerVerifiedUser(params: {
       hourlyRate: newUser.nurseMeta.hourlyRate,
       rating: 5.0,
       reviewCount: 1,
-      serviceAreas: [newUser.nurseMeta.location],
+      serviceAreas: combinedAreas,
       specialties: [newUser.nurseMeta.qualification],
       languages: ['English', 'Bengali'],
       available: true,
@@ -1101,6 +1206,7 @@ export function createCareNestApp(): express.Express {
       licenseNumber?: string;
       hourlyRate?: number;
       location?: string;
+      serviceAreas?: string[];
       qualification?: string;
       patientName?: string;
       patientAge?: number;
@@ -1137,10 +1243,16 @@ export function createCareNestApp(): express.Express {
     }
 
     const password = typeof body.password === 'string' ? body.password : '';
-    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/.test(password)) {
+    if (password.length < 8 || password.length > 30) {
+      res.status(400).json({
+        error: 'Password must be between 8 and 30 characters.',
+      });
+      return;
+    }
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password)) {
       res.status(400).json({
         error:
-          'Password must be at least 8 characters and include at least one uppercase letter, one lowercase letter, and one number.',
+          'Password must include at least one uppercase letter (A-Z), one lowercase letter (a-z), and one number (0-9). Other characters are also allowed.',
       });
       return;
     }
@@ -1208,6 +1320,7 @@ export function createCareNestApp(): express.Express {
       licenseNumber: body.licenseNumber,
       hourlyRate: body.hourlyRate,
       location: body.location,
+      serviceAreas: Array.isArray(body.serviceAreas) ? body.serviceAreas : undefined,
       qualification: body.qualification,
       patientName: body.patientName,
       patientAge: body.patientAge,
@@ -1243,6 +1356,10 @@ export function createCareNestApp(): express.Express {
             email: user.email,
             avatarUrl: user.avatarUrl || portalData.nurseProfile.avatarUrl,
             location: user.nurseMeta?.location || portalData.nurseProfile.location,
+            serviceAreas:
+              user.nurseMeta?.serviceAreas && user.nurseMeta.serviceAreas.length > 0
+                ? user.nurseMeta.serviceAreas
+                : portalData.nurseProfile.serviceAreas,
             qualification:
               user.nurseMeta?.qualification || portalData.nurseProfile.qualification,
             licenseNumber:
@@ -1309,6 +1426,13 @@ export function createCareNestApp(): express.Express {
         ? next.qualification.trim()
         : portalData.nurseProfile.qualification;
 
+    const updatedServiceAreas =
+      Array.isArray(next.serviceAreas) && next.serviceAreas.length > 0
+        ? Array.from(
+            new Set([updatedLocation, ...next.serviceAreas.map((s) => s.trim()).filter(Boolean)])
+          ).slice(0, 20)
+        : Array.from(new Set([updatedLocation, ...portalData.nurseProfile.serviceAreas]));
+
     portalData.nurseProfile = {
       ...portalData.nurseProfile,
       name:
@@ -1317,6 +1441,7 @@ export function createCareNestApp(): express.Express {
           : portalData.nurseProfile.name,
       title: typeof next.title === 'string' ? next.title.trim() : portalData.nurseProfile.title,
       location: updatedLocation,
+      serviceAreas: updatedServiceAreas,
       qualification: updatedQualification,
       hourlyRate:
         typeof next.hourlyRate === 'number' && next.hourlyRate >= 100
@@ -1329,8 +1454,19 @@ export function createCareNestApp(): express.Express {
 
     if (user.nurseMeta) {
       user.nurseMeta.location = updatedLocation;
+      user.nurseMeta.serviceAreas = updatedServiceAreas;
       user.nurseMeta.qualification = updatedQualification;
       user.nurseMeta.hourlyRate = portalData.nurseProfile.hourlyRate;
+    }
+
+    const dirMatch = portalData.nurseDirectory.find(
+      (n) => n.name.toLowerCase() === portalData.nurseProfile.name.toLowerCase()
+    );
+    if (dirMatch) {
+      dirMatch.location = updatedLocation;
+      dirMatch.serviceAreas = updatedServiceAreas;
+      dirMatch.qualification = updatedQualification;
+      dirMatch.hourlyRate = portalData.nurseProfile.hourlyRate;
     }
 
     res.json({ nurseProfile: portalData.nurseProfile });

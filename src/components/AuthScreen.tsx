@@ -4,8 +4,10 @@ import {
   CheckCircle2,
   HeartHandshake,
   Lock,
+  Plus,
   Stethoscope,
   Users,
+  X,
 } from 'lucide-react';
 import { loginWithUsernamePassword, registerWithUsernamePassword } from '../api';
 import {
@@ -22,8 +24,6 @@ interface AuthScreenProps {
     options?: { goToProfile?: boolean }
   ) => void | Promise<void>;
 }
-
-const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
 export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [selectedRole, setSelectedRole] = useState<UserRole>('nurse');
@@ -43,6 +43,9 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
 
   // Nurse registration fields
   const [nurseLocation, setNurseLocation] = useState('');
+  const [customNurseLocation, setCustomNurseLocation] = useState('');
+  const [extraServiceAreas, setExtraServiceAreas] = useState<string[]>([]);
+  const [customExtraArea, setCustomExtraArea] = useState('');
   const [nurseQualification, setNurseQualification] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('BNMC-RN-54012');
   const [hourlyRate, setHourlyRate] = useState(500);
@@ -51,13 +54,14 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [patientName, setPatientName] = useState('');
   const [patientAgeInput, setPatientAgeInput] = useState('50');
   const [relationship, setRelationship] = useState<string>(FAMILY_RELATIONSHIPS[0]);
-  const [familyLocation, setFamilyLocation] = useState<string>(NURSE_LOCATIONS[1]);
+  const [familyLocation, setFamilyLocation] = useState<string>('Gulshan 2');
+  const [customFamilyLocation, setCustomFamilyLocation] = useState('');
   const [primaryCondition, setPrimaryCondition] = useState('');
   const [phone, setPhone] = useState('');
 
   const isNurse = selectedRole === 'nurse';
 
-  const hasMinLen = password.length >= 8;
+  const hasValidLen = password.length >= 8 && password.length <= 30;
   const hasUpper = /[A-Z]/.test(password);
   const hasLower = /[a-z]/.test(password);
   const hasNumber = /\d/.test(password);
@@ -122,10 +126,20 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       return;
     }
 
-    if (!PASSWORD_REGEX.test(password)) {
-      setError(
-        'Password must be at least 8 characters and include a number, an uppercase letter, and a lowercase letter.'
-      );
+    if (password.length < 8 || password.length > 30) {
+      setError('Password must be between 8 and 30 characters.');
+      return;
+    }
+    if (!/[A-Z]/.test(password)) {
+      setError('Password must include at least one uppercase letter (A-Z).');
+      return;
+    }
+    if (!/[a-z]/.test(password)) {
+      setError('Password must include at least one lowercase letter (a-z).');
+      return;
+    }
+    if (!/\d/.test(password)) {
+      setError('Password must include at least one number (0-9).');
       return;
     }
 
@@ -140,9 +154,14 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       return;
     }
 
+    const effectiveNurseLocation =
+      nurseLocation === '__custom__' ? customNurseLocation.trim() : nurseLocation;
+    const effectiveFamilyLocation =
+      familyLocation === '__custom__' ? customFamilyLocation.trim() : familyLocation;
+
     if (isNurse) {
-      if (!nurseLocation || !nurseQualification) {
-        setError('Please select both your Location and Qualification from the dropdown lists.');
+      if (!effectiveNurseLocation || !nurseQualification) {
+        setError('Please select or enter your Location and select your Qualification.');
         return;
       }
     } else {
@@ -154,6 +173,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       if (!Number.isFinite(parsedAge) || parsedAge < 50) {
         setPatientAgeInput('50');
         setError('Patient age must be 50 years or older.');
+        return;
+      }
+      if (!effectiveFamilyLocation) {
+        setError('Please select or enter your neighborhood in Dhaka.');
         return;
       }
       if (!primaryCondition) {
@@ -174,12 +197,15 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         email: cleanEmail || undefined,
         licenseNumber: isNurse ? licenseNumber.trim() : undefined,
         hourlyRate: isNurse ? hourlyRate : undefined,
-        location: isNurse ? nurseLocation : familyLocation,
+        location: isNurse ? effectiveNurseLocation : effectiveFamilyLocation,
+        serviceAreas: isNurse
+          ? Array.from(new Set([effectiveNurseLocation, ...extraServiceAreas]))
+          : undefined,
         qualification: isNurse ? nurseQualification : undefined,
         patientName: !isNurse ? patientName.trim() : undefined,
         patientAge: !isNurse ? parsedAge : undefined,
         relationship: !isNurse ? relationship : undefined,
-        neighborhood: !isNurse ? familyLocation : undefined,
+        neighborhood: !isNurse ? effectiveFamilyLocation : undefined,
         primaryCondition: !isNurse ? primaryCondition : undefined,
         phone: !isNurse ? phone.trim() : undefined,
       });
@@ -440,49 +466,60 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="auth-password"
-                    className="font-label text-label-md text-on-surface"
-                  >
-                    Password <span className="text-error">*</span>
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="auth-password"
+                      className="font-label text-label-md text-on-surface"
+                    >
+                      Password <span className="text-error">*</span>
+                    </label>
+                    <span className="font-mono text-label-sm text-on-surface-variant tabular-nums">
+                      {password.length}/30
+                    </span>
+                  </div>
                   <input
                     id="auth-password"
                     type="password"
                     required
                     minLength={8}
+                    maxLength={30}
                     autoComplete="new-password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="8+ chars, A-Z, a-z, 0-9"
+                    onChange={(e) => setPassword(e.target.value.slice(0, 30))}
+                    placeholder="8–30 chars, A-Z, a-z, 0-9"
                     className="px-3.5 py-2.5 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
                   />
                 </div>
               </div>
 
               {/* Live Password Policy Checklist */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-body-sm">
-                {[
-                  { ok: hasMinLen, label: '8+ characters' },
-                  { ok: hasUpper, label: 'Uppercase (A-Z)' },
-                  { ok: hasLower, label: 'Lowercase (a-z)' },
-                  { ok: hasNumber, label: 'Number (0-9)' },
-                ].map((rule) => (
-                  <span
-                    key={rule.label}
-                    className={`inline-flex items-center gap-1 font-label text-label-sm ${
-                      rule.ok ? 'text-success' : 'text-on-surface-variant'
-                    }`}
-                  >
-                    <CheckCircle2
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        rule.ok ? 'text-success' : 'text-outline'
+              <div className="flex flex-col gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-body-sm">
+                  {[
+                    { ok: hasValidLen, label: '8–30 characters' },
+                    { ok: hasUpper, label: '1+ Uppercase (A-Z)' },
+                    { ok: hasLower, label: '1+ Lowercase (a-z)' },
+                    { ok: hasNumber, label: '1+ Number (0-9)' },
+                  ].map((rule) => (
+                    <span
+                      key={rule.label}
+                      className={`inline-flex items-center gap-1 font-label text-label-sm ${
+                        rule.ok ? 'text-success' : 'text-on-surface-variant'
                       }`}
-                      aria-hidden="true"
-                    />
-                    <span>{rule.label}</span>
-                  </span>
-                ))}
+                    >
+                      <CheckCircle2
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          rule.ok ? 'text-success' : 'text-outline'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>{rule.label}</span>
+                    </span>
+                  ))}
+                </div>
+                <p className="font-body text-body-sm text-on-surface-variant">
+                  Must include A–Z, a–z, and 0–9. You may also use any other characters or symbols (e.g. @, #, !, _).
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -525,7 +562,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                       htmlFor="nurse-location"
                       className="font-label text-label-md text-on-surface"
                     >
-                      Service Location <span className="text-error">*</span>
+                      Primary Service Location (Dhaka) <span className="text-error">*</span>
                     </label>
                     <select
                       id="nurse-location"
@@ -534,13 +571,114 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                       onChange={(e) => setNurseLocation(e.target.value)}
                       className="px-3.5 py-2.5 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
                     >
-                      <option value="">Select your primary service location...</option>
+                      <option value="">Select your Dhaka service location...</option>
                       {NURSE_LOCATIONS.map((loc) => (
                         <option key={loc} value={loc}>
                           {loc}
                         </option>
                       ))}
+                      <option value="__custom__">Other Dhaka Area (Enter manually)</option>
                     </select>
+                    {nurseLocation === '__custom__' && (
+                      <input
+                        type="text"
+                        required
+                        value={customNurseLocation}
+                        onChange={(e) => setCustomNurseLocation(e.target.value)}
+                        placeholder="Type your Dhaka area or neighborhood..."
+                        className="mt-1 px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
+                      />
+                    )}
+                  </div>
+
+                  {/* Optional Additional Dhaka Areas */}
+                  <div className="flex flex-col gap-2">
+                    <label
+                      htmlFor="nurse-extra-areas"
+                      className="font-label text-label-md text-on-surface"
+                    >
+                      Additional Dhaka Areas Covered{' '}
+                      <span className="text-on-surface-variant font-body">(Optional)</span>
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <select
+                        id="nurse-extra-areas"
+                        value=""
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val && !extraServiceAreas.includes(val)) {
+                            setExtraServiceAreas([...extraServiceAreas, val]);
+                          }
+                        }}
+                        className="px-3 py-2 rounded border border-outline bg-surface-subtle font-body text-body-sm text-on-surface focus:outline-none focus:border-primary"
+                      >
+                        <option value="">+ Add another Dhaka area from list...</option>
+                        {NURSE_LOCATIONS.map((loc) => (
+                          <option key={loc} value={loc}>
+                            {loc}
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={customExtraArea}
+                          onChange={(e) => setCustomExtraArea(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              const trimmed = customExtraArea.trim();
+                              if (trimmed && !extraServiceAreas.includes(trimmed)) {
+                                setExtraServiceAreas([...extraServiceAreas, trimmed]);
+                                setCustomExtraArea('');
+                              }
+                            }
+                          }}
+                          placeholder="Or type custom Dhaka area..."
+                          className="flex-1 min-w-0 px-3 py-2 rounded border border-outline bg-surface-subtle font-body text-body-sm text-on-surface focus:outline-none focus:border-primary"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmed = customExtraArea.trim();
+                            if (trimmed && !extraServiceAreas.includes(trimmed)) {
+                              setExtraServiceAreas([...extraServiceAreas, trimmed]);
+                              setCustomExtraArea('');
+                            }
+                          }}
+                          aria-label="Add custom area"
+                          className="px-2.5 py-2 rounded border border-outline text-on-surface hover:bg-surface-muted inline-flex items-center justify-center shrink-0"
+                        >
+                          <Plus className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {extraServiceAreas.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {extraServiceAreas.map((area) => (
+                          <span
+                            key={area}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm"
+                          >
+                            <span>{area}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExtraServiceAreas(
+                                  extraServiceAreas.filter((item) => item !== area)
+                                )
+                              }
+                              aria-label={`Remove ${area}`}
+                              className="hover:opacity-75"
+                            >
+                              <X className="w-3 h-3" aria-hidden="true" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-col gap-1.5">
@@ -670,7 +808,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                         htmlFor="reg-area"
                         className="font-label text-label-md text-on-surface"
                       >
-                        Location / Neighborhood
+                        Location / Neighborhood (Dhaka)
                       </label>
                       <select
                         id="reg-area"
@@ -683,7 +821,18 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                             {loc}
                           </option>
                         ))}
+                        <option value="__custom__">Other Dhaka Area (Enter manually)</option>
                       </select>
+                      {familyLocation === '__custom__' && (
+                        <input
+                          type="text"
+                          required
+                          value={customFamilyLocation}
+                          onChange={(e) => setCustomFamilyLocation(e.target.value)}
+                          placeholder="Type your Dhaka area..."
+                          className="mt-1 px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-sm text-on-surface focus:outline-none focus:border-primary"
+                        />
+                      )}
                     </div>
                   </div>
 

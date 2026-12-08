@@ -1,10 +1,22 @@
-import { useState } from 'react';
-import { CheckCircle2, Star } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  MapPin,
+  Search,
+  ShieldCheck,
+  Star,
+  Stethoscope,
+  X,
+} from 'lucide-react';
 import { PRIMARY_CARE_NEEDS } from '../../constants/nurseOptions';
-import type { AuthUser, ReviewItem } from '../../types';
+import type { AuthUser, NurseDirectoryItem, ReviewItem } from '../../types';
+import { formatBDT } from '../../utils/currency';
+import { Avatar } from '../Avatar';
 
 interface FamilyProfileViewProps {
   user: AuthUser;
+  nurses: NurseDirectoryItem[];
+  onSelectNurseForBooking: (nurseId: string) => void;
   onUpdateProfile: (payload: {
     name: string;
     patientName: string;
@@ -17,7 +29,12 @@ interface FamilyProfileViewProps {
   }) => Promise<void>;
 }
 
-export function FamilyProfileView({ user, onUpdateProfile }: FamilyProfileViewProps) {
+export function FamilyProfileView({
+  user,
+  nurses,
+  onSelectNurseForBooking,
+  onUpdateProfile,
+}: FamilyProfileViewProps) {
   const [name, setName] = useState(user.name);
   const [patientName, setPatientName] = useState(
     user.familyContext?.patientName || 'Abdul Karim'
@@ -40,6 +57,34 @@ export function FamilyProfileView({ user, onUpdateProfile }: FamilyProfileViewPr
   const [phone, setPhone] = useState(user.familyContext?.phone || '+880 1712-903411');
   const [savedNotice, setSavedNotice] = useState(false);
 
+  const [nurseSearchQuery, setNurseSearchQuery] = useState('');
+
+  const quickAreaSuggestions = useMemo(() => {
+    const areas = [
+      user.familyContext?.neighborhood,
+      'Gulshan',
+      'Banani',
+      'Dhanmondi',
+      'Uttara',
+      'Bashundhara',
+      'Mirpur',
+    ].filter((val): val is string => Boolean(val && val.trim()));
+    return Array.from(new Set(areas));
+  }, [user.familyContext?.neighborhood]);
+
+  const filteredNurses = useMemo(() => {
+    const q = nurseSearchQuery.trim().toLowerCase();
+    if (!q) return nurses;
+    return nurses.filter((nurse) => {
+      const nameMatch = nurse.name.toLowerCase().includes(q);
+      const locationMatch = nurse.location.toLowerCase().includes(q);
+      const areaMatch = nurse.serviceAreas.some((area) =>
+        area.toLowerCase().includes(q)
+      );
+      return nameMatch || locationMatch || areaMatch;
+    });
+  }, [nurses, nurseSearchQuery]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const safeAge = Math.max(50, Number(patientAge) || 50);
@@ -59,158 +104,327 @@ export function FamilyProfileView({ user, onUpdateProfile }: FamilyProfileViewPr
   }
 
   return (
-    <section className="max-w-3xl bg-surface border border-outline-variant rounded-lg p-6 flex flex-col gap-5">
-      <div>
-        <h2 className="font-headline text-headline-sm text-on-surface">
-          Patient & Family Profile
-        </h2>
-        <p className="font-body text-body-sm text-on-surface-variant">
-          Shared with assigned nurses prior to home visits so care instructions stay accurate.
-        </p>
-      </div>
-
-      {savedNotice && (
-        <div className="p-3 rounded bg-success-container text-on-success-container font-label text-label-md flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Family & patient profile updated.</span>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {/* Find Nurses by Name or Place */}
+      <section className="lg:col-span-7 bg-surface border border-outline-variant rounded-lg p-6 flex flex-col gap-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="font-headline text-headline-sm text-on-surface flex items-center gap-2">
+              <Stethoscope className="w-5 h-5 text-primary" aria-hidden="true" />
+              <span>Find Nurses by Name or Place</span>
+            </h2>
+            <p className="font-body text-body-sm text-on-surface-variant">
+              Search by a nurse&apos;s name or any Dhaka area to view all matching nurse profiles.
+            </p>
+          </div>
+          <span className="font-label text-label-sm px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container self-start shrink-0 tabular-nums">
+            {filteredNurses.length} {filteredNurses.length === 1 ? 'nurse' : 'nurses'}
+          </span>
         </div>
-      )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="fam-name" className="font-label text-label-md text-on-surface">
-              Family Coordinator Name
-            </label>
-            <input
-              id="fam-name"
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
+        {/* Search Input */}
+        <div className="flex flex-col gap-3">
+          <div className="relative">
+            <Search
+              className="w-4 h-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
             />
+            <input
+              id="profile-nurse-search"
+              type="search"
+              value={nurseSearchQuery}
+              onChange={(e) => setNurseSearchQuery(e.target.value)}
+              placeholder="Search nurse name or place (e.g., Farhana, Gulshan, Uttara, Mirpur)..."
+              aria-label="Search nurses by name or place"
+              className="w-full pl-10 pr-10 py-2.5 rounded-lg border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
+            />
+            {nurseSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setNurseSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-on-surface-variant hover:bg-surface-muted hover:text-on-surface"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="fam-phone" className="font-label text-label-md text-on-surface">
-              Contact Phone
-            </label>
-            <input
-              id="fam-phone"
-              type="text"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary"
-            />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-label text-label-sm text-on-surface-variant mr-1">
+              Quick areas:
+            </span>
+            {quickAreaSuggestions.map((area) => {
+              const isSelected =
+                nurseSearchQuery.trim().toLowerCase() === area.toLowerCase();
+              return (
+                <button
+                  key={area}
+                  type="button"
+                  onClick={() =>
+                    setNurseSearchQuery(isSelected ? '' : area)
+                  }
+                  className={`px-2.5 py-1 rounded-full font-label text-label-sm border transition-colors ${
+                    isSelected
+                      ? 'bg-primary text-on-primary border-primary'
+                      : 'bg-surface-subtle text-on-surface-variant border-outline-variant hover:bg-surface-muted hover:text-on-surface'
+                  }`}
+                >
+                  {area}
+                </button>
+              );
+            })}
           </div>
+        </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="pat-name" className="font-label text-label-md text-on-surface">
-              Patient Full Name
-            </label>
-            <input
-              id="pat-name"
-              type="text"
-              required
-              value={patientName}
-              onChange={(e) => setPatientName(e.target.value)}
-              className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
-            />
+        {/* Matching Nurse Profiles */}
+        {filteredNurses.length === 0 ? (
+          <div className="p-6 rounded-lg border border-outline-variant bg-surface-subtle text-center flex flex-col items-center gap-2">
+            <p className="font-title text-title-md text-on-surface">
+              No nurses found for &ldquo;{nurseSearchQuery.trim()}&rdquo;
+            </p>
+            <p className="font-body text-body-sm text-on-surface-variant">
+              Try searching a broader area name like Gulshan, Banani, Dhanmondi, Uttara, Bashundhara, or Mirpur.
+            </p>
+            <button
+              type="button"
+              onClick={() => setNurseSearchQuery('')}
+              className="mt-1 px-4 py-1.5 rounded border border-outline text-on-surface font-label text-label-md hover:bg-surface-muted"
+            >
+              Show All Nurses
+            </button>
           </div>
+        ) : (
+          <div className="flex flex-col gap-3.5">
+            {filteredNurses.map((nurse) => (
+              <article
+                key={nurse.id}
+                className="p-4 rounded-lg border border-outline-variant bg-surface-subtle flex flex-col gap-3"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <Avatar
+                      src={nurse.avatarUrl}
+                      alt={nurse.name}
+                      initials={nurse.initials}
+                      sizeClass="w-12 h-12"
+                      fallbackTone="primary"
+                    />
+                    <div className="flex flex-col gap-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-title text-title-md text-on-surface">
+                          {nurse.name}
+                        </h3>
+                        <span className="inline-flex items-center gap-1 font-label text-label-sm text-primary">
+                          <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                          {nurse.licenseNumber}
+                        </span>
+                      </div>
+                      <p className="font-body text-body-sm text-on-surface">
+                        {nurse.qualification}
+                      </p>
+                      <p className="font-body text-body-sm text-on-surface-variant">
+                        {nurse.yearsExperience} yrs experience · {nurse.specialties.join(' · ')}
+                      </p>
+                    </div>
+                  </div>
 
-          <div className="grid grid-cols-2 gap-3">
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0">
+                    <span className="font-mono text-title-md text-primary tabular-nums">
+                      {formatBDT(nurse.hourlyRate)}/hr
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-body text-body-sm text-on-surface-variant tabular-nums">
+                      <Star className="w-3.5 h-3.5 fill-primary text-primary" aria-hidden="true" />
+                      {nurse.rating.toFixed(1)} ({nurse.reviewCount})
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-outline-variant">
+                  <div className="flex flex-wrap items-center gap-2.5 text-body-sm text-on-surface-variant">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
+                      <span>{nurse.serviceAreas.join(', ')}</span>
+                    </span>
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full font-label text-label-sm ${
+                        nurse.available
+                          ? 'bg-success-container text-on-success-container'
+                          : 'bg-surface-muted text-on-surface-variant'
+                      }`}
+                    >
+                      {nurse.available ? 'Available' : 'Unavailable'}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onSelectNurseForBooking(nurse.id)}
+                    className="px-4 py-1.5 rounded bg-primary text-on-primary font-label text-label-md hover:bg-primary-hover transition-colors whitespace-nowrap"
+                  >
+                    Book Nurse
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Patient & Family Profile Form */}
+      <section className="lg:col-span-5 bg-surface border border-outline-variant rounded-lg p-6 flex flex-col gap-5">
+        <div>
+          <h2 className="font-headline text-headline-sm text-on-surface">
+            Patient & Family Profile
+          </h2>
+          <p className="font-body text-body-sm text-on-surface-variant">
+            Shared with assigned nurses prior to home visits so care instructions stay accurate.
+          </p>
+        </div>
+
+        {savedNotice && (
+          <div className="p-3 rounded bg-success-container text-on-success-container font-label text-label-md flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Family & patient profile updated.</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="pat-age" className="font-label text-label-md text-on-surface">
-                Patient Age (50+)
+              <label htmlFor="fam-name" className="font-label text-label-md text-on-surface">
+                Family Coordinator Name
               </label>
               <input
-                id="pat-age"
-                type="number"
-                min={50}
-                max={115}
-                value={patientAge}
-                onChange={(e) => setPatientAge(Number(e.target.value) || 50)}
-                onBlur={() => {
-                  if (patientAge < 50) setPatientAge(50);
-                }}
-                className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary tabular-nums"
+                id="fam-name"
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="pat-rel" className="font-label text-label-md text-on-surface">
-                Relationship
+              <label htmlFor="fam-phone" className="font-label text-label-md text-on-surface">
+                Contact Phone
               </label>
               <input
-                id="pat-rel"
+                id="fam-phone"
                 type="text"
-                value={relationship}
-                onChange={(e) => setRelationship(e.target.value)}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="pat-name" className="font-label text-label-md text-on-surface">
+                Patient Full Name
+              </label>
+              <input
+                id="pat-name"
+                type="text"
+                required
+                value={patientName}
+                onChange={(e) => setPatientName(e.target.value)}
+                className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="pat-age" className="font-label text-label-md text-on-surface">
+                  Patient Age (50+)
+                </label>
+                <input
+                  id="pat-age"
+                  type="number"
+                  min={50}
+                  max={115}
+                  value={patientAge}
+                  onChange={(e) => setPatientAge(Number(e.target.value) || 50)}
+                  onBlur={() => {
+                    if (patientAge < 50) setPatientAge(50);
+                  }}
+                  className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary tabular-nums"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="pat-rel" className="font-label text-label-md text-on-surface">
+                  Relationship
+                </label>
+                <input
+                  id="pat-rel"
+                  type="text"
+                  value={relationship}
+                  onChange={(e) => setRelationship(e.target.value)}
+                  className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="fam-area" className="font-label text-label-md text-on-surface">
+                Neighborhood
+              </label>
+              <input
+                id="fam-area"
+                type="text"
+                value={neighborhood}
+                onChange={(e) => setNeighborhood(e.target.value)}
+                className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="fam-address" className="font-label text-label-md text-on-surface">
+                Home Address
+              </label>
+              <input
+                id="fam-address"
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
                 className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
               />
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="fam-area" className="font-label text-label-md text-on-surface">
-              Neighborhood
+            <label htmlFor="pat-cond" className="font-label text-label-md text-on-surface">
+              Primary Care Need
             </label>
-            <input
-              id="fam-area"
-              type="text"
-              value={neighborhood}
-              onChange={(e) => setNeighborhood(e.target.value)}
+            <select
+              id="pat-cond"
+              value={primaryCondition}
+              onChange={(e) => setPrimaryCondition(e.target.value)}
               className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
-            />
+            >
+              {!PRIMARY_CARE_NEEDS.includes(
+                primaryCondition as (typeof PRIMARY_CARE_NEEDS)[number]
+              ) &&
+                primaryCondition && <option value={primaryCondition}>{primaryCondition}</option>}
+              {PRIMARY_CARE_NEEDS.map((need) => (
+                <option key={need} value={need}>
+                  {need}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="fam-address" className="font-label text-label-md text-on-surface">
-              Home Address
-            </label>
-            <input
-              id="fam-address"
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
-            />
+          <div className="flex justify-end pt-2">
+            <button
+              type="submit"
+              className="px-5 py-2.5 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-hover transition-colors"
+            >
+              Save Family Profile
+            </button>
           </div>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="pat-cond" className="font-label text-label-md text-on-surface">
-            Primary Care Need
-          </label>
-          <select
-            id="pat-cond"
-            value={primaryCondition}
-            onChange={(e) => setPrimaryCondition(e.target.value)}
-            className="px-3.5 py-2 rounded border border-outline bg-surface-subtle font-body text-body-md text-on-surface focus:outline-none focus:border-primary"
-          >
-            {!PRIMARY_CARE_NEEDS.includes(
-              primaryCondition as (typeof PRIMARY_CARE_NEEDS)[number]
-            ) &&
-              primaryCondition && <option value={primaryCondition}>{primaryCondition}</option>}
-            {PRIMARY_CARE_NEEDS.map((need) => (
-              <option key={need} value={need}>
-                {need}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex justify-end pt-2">
-          <button
-            type="submit"
-            className="px-5 py-2.5 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-hover transition-colors"
-          >
-            Save Family Profile
-          </button>
-        </div>
-      </form>
-    </section>
+        </form>
+      </section>
+    </div>
   );
 }
 
